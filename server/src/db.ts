@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { IS_PROD } from './config';
 import { createStore, type Store } from './store';
+import { HttpError } from './validate';
 import type { DatabaseSchema, Agency, User, Creator, Deal, DealNote, Deliverable, Report } from './types';
 
 
@@ -291,14 +292,25 @@ const SEED_DATA: DatabaseSchema = {
 
 class Database {
   private data!: DatabaseSchema;
+  private version: number | null = null;
   private store: Store = createStore();
   private queue: Promise<unknown> = Promise.resolve();
+  private initPromise: Promise<void> | null = null;
 
-  /** Loads the workspace from storage, seeding it the first time. Call once before serving requests. */
-  async init(): Promise<void> {
+  /** Loads the workspace (seeding it the first time). Safe to call on every request. */
+  init(): Promise<void> {
+    this.initPromise ??= this.load().catch(err => {
+      this.initPromise = null;
+      throw err;
+    });
+    return this.initPromise;
+  }
+
+  private async load(): Promise<void> {
     const loaded = await this.store.load();
-    if (loaded && Array.isArray(loaded.agencies) && Array.isArray(loaded.users)) {
-      this.data = migrate(loaded);
+    if (loaded && Array.isArray(loaded.doc.agencies) && Array.isArray(loaded.doc.users)) {
+      this.data = migrate(loaded.doc);
+      this.version = loaded.version;
       console.log(`Database: ${this.store.description} (${this.data.agencies.length} agencies, ${this.data.users.length} users)`);
       return;
     }
@@ -310,13 +322,33 @@ class Database {
       const hash = bcrypt.hashSync(DEMO_PASSWORD, 12);
       for (const u of seed.users) u.passwordHash = hash;
     }
-    await this.store.save(seed);
+    const version = await this.store.save(seed, loaded ? loaded.version : null);
+    if (version === null) {
+      // Another instance seeded at the same moment: use its data.
+      const again = await this.store.load();
+      if (!again) throw new Error('Database was seeded elsewhere but could not be read');
+      this.data = migrate(again.doc);
+      this.version = again.version;
+      return;
+    }
     this.data = seed;
+    this.version = version;
     console.log(
       IS_PROD
         ? `Database: ${this.store.description} (new and empty; create the agency from the sign-in page)`
         : `Database: ${this.store.description} (new, seeded with the demo agency; demo password admin123)`
     );
+  }
+
+  /** Picks up changes saved by other server instances. Cheap when nothing changed. */
+  async refresh(): Promise<void> {
+    await this.init();
+    if (!this.store.shared || this.version === null) return;
+    const newer = await this.store.loadIfNewer(this.version);
+    if (newer) {
+      this.data = migrate(newer.doc);
+      this.version = newer.version;
+    }
   }
 
   get storeDescription() {
@@ -328,17 +360,30 @@ class Database {
   }
 
   /**
-   * Applies a change and resolves once it is saved. Changes run one at a time
-   * against the latest data, so two requests can't overwrite each other, and
-   * fn works on a copy: if it throws or the save fails, nothing changes.
+   * Applies a change and resolves once it is saved. fn works on a copy of the
+   * latest data: if it throws or the save fails, nothing changes. When another
+   * instance saved in between, the change is re-applied to its data, so
+   * neither write is lost.
    */
   public mutate<T = void>(fn: (db: DatabaseSchema) => T): Promise<T> {
     const run = async () => {
-      const draft: DatabaseSchema = structuredClone(this.data);
-      const result = fn(draft);
-      await this.store.save(draft);
-      this.data = draft;
-      return result;
+      await this.init();
+      for (let attempt = 0; attempt < 10; attempt++) {
+        if (attempt > 0) {
+          // Another instance saved first: wait a moment (randomised so racing instances spread out), then retry on its data.
+          await new Promise(r => setTimeout(r, 20 + Math.random() * 40 * attempt));
+        }
+        if (attempt > 0 || this.store.shared) await this.refresh();
+        const draft: DatabaseSchema = structuredClone(this.data);
+        const result = fn(draft);
+        const version = await this.store.save(draft, this.version);
+        if (version !== null) {
+          this.data = draft;
+          this.version = version;
+          return result;
+        }
+      }
+      throw new HttpError(503, 'The workspace is busy. Try again.');
     };
     const next = this.queue.then(run, run);
     this.queue = next.catch(() => undefined);

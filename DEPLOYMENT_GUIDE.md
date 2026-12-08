@@ -16,7 +16,45 @@ Without `DATABASE_URL` the server writes to `data/creatorops_db.json`. That is
 fine on your own computer, but Render's free plan (and most container hosts)
 wipe the disk on every deploy or restart, so the data disappears.
 
+## Live setup (Vercel + Supabase)
+
+The live site is **https://creatorops-tawny.vercel.app**: one Vercel project
+(`creatorops`) serves the web app and runs the API as a function, and the data
+is in the Supabase project `creatorops` (Mumbai).
+
+- **Database.** The data is one row in `creatorops.creatorops_state`. The
+  `creatorops` schema is not exposed through Supabase's REST API, row-level
+  security denies everyone else, and the app signs in as `creatorops_app`,
+  which can only read and update that table. Connections go through
+  Supabase's pooler (`aws-1-ap-south-1.pooler.supabase.com:6543`) with the
+  certificate checked against Supabase's root.
+- **Several API copies.** Vercel runs as many copies of the function as
+  traffic needs. Every save checks a version number, so copies never
+  overwrite each other, and each request picks up changes other copies saved.
+- **Secrets** (Vercel → Project → Settings → Environment Variables):
+  `DATABASE_URL`, `JWT_SECRET`, `DATABASE_SCHEMA=creatorops`,
+  `NODE_ENV=production`, `TRUST_PROXY=1`. Add `YOUTUBE_API_KEY` there to turn
+  on view lookups.
+
+**Deploying a change.** The GitHub repo belongs to another account, so Vercel
+can't build from it automatically. From this folder, signed in with
+`npx vercel login`, run:
+
+```
+pnpm deploy:vercel
+```
+
+It builds the site and API into `.vercel/output` and uploads that. To deploy
+on every push instead, move the repo to an account where you can install the
+Vercel GitHub app, then connect it under Project → Settings → Git.
+
+**Free-plan limits.** Supabase pauses a free database after a week without
+visits; opening the site wakes it, and the data stays. Vercel's Hobby plan is
+for non-commercial use, so move to Pro for paid agency work.
+
 ## Render
+
+Render is an alternative to Vercel (it runs one long-lived server).
 
 1. Push the repo to GitHub.
 2. In Render: **New → Blueprint**, pick the repo. It reads `render.yaml`.

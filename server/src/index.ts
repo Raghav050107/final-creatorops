@@ -37,15 +37,28 @@ if (IS_PROD) {
 
 app.use(securityHeaders);
 
+// The page and API share an address on hosts like Vercel, and browsers send
+// Origin on same-origin POSTs, so the request's own host always counts.
+const sameHost = (req: express.Request, origin: string) => {
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
+};
+
 // Only the web app's own origins may call the API from a browser. Requests
 // without an Origin header (curl, calendar apps, same-origin) are unaffected.
 app.use(
   '/api',
-  cors({
-    origin: (origin, cb) => cb(null, !origin || CORS_ORIGINS.includes(origin)),
-    methods: ['GET', 'POST', 'PUT', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-    maxAge: 600,
+  cors((req, cb) => {
+    const origin = req.headers.origin;
+    cb(null, {
+      origin: !origin || CORS_ORIGINS.includes(origin) || sameHost(req as express.Request, origin),
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      maxAge: 600,
+    });
   })
 );
 
@@ -53,7 +66,7 @@ app.use(
 // hide the response.
 app.use('/api', (req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && req.method !== 'GET' && req.method !== 'OPTIONS' && !CORS_ORIGINS.includes(origin)) {
+  if (origin && req.method !== 'GET' && req.method !== 'OPTIONS' && !CORS_ORIGINS.includes(origin) && !sameHost(req, origin)) {
     res.status(403).json({ error: 'Origin not allowed' });
     return;
   }
@@ -74,6 +87,12 @@ app.use((req, res, next) => {
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
+});
+
+// Load the workspace, and pick up changes other server instances saved.
+app.use('/api', async (_req, _res, next) => {
+  await db.refresh();
+  next();
 });
 
 app.use('/api/auth', authRouter);
@@ -100,22 +119,25 @@ app.use((req, res, next) => {
 app.use(notFound);
 app.use(errorHandler);
 
-db.init()
-  .then(() => {
-    if (IS_PROD && !process.env.DATABASE_URL) {
-      console.warn('No DATABASE_URL: data is kept in a local file. On hosts with a temporary disk it is lost on every restart or deploy.');
-    }
-    const server = app.listen(PORT, () => {
-      console.log(`CreatorOps API on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'})`);
+// On Vercel the platform calls the exported app; locally it listens on PORT.
+if (!process.env.VERCEL) {
+  db.init()
+    .then(() => {
+      if (IS_PROD && !process.env.DATABASE_URL) {
+        console.warn('No DATABASE_URL: data is kept in a local file. On hosts with a temporary disk it is lost on every restart or deploy.');
+      }
+      const server = app.listen(PORT, () => {
+        console.log(`CreatorOps API on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'})`);
+      });
+      // A slow or stalled client can't hold a connection open indefinitely.
+      server.requestTimeout = 30_000;
+      server.headersTimeout = 20_000;
+      server.keepAliveTimeout = 65_000;
+    })
+    .catch(err => {
+      console.error('Could not open the database:', err);
+      process.exit(1);
     });
-    // A slow or stalled client can't hold a connection open indefinitely.
-    server.requestTimeout = 30_000;
-    server.headersTimeout = 20_000;
-    server.keepAliveTimeout = 65_000;
-  })
-  .catch(err => {
-    console.error('Could not open the database:', err);
-    process.exit(1);
-  });
+}
 
 export default app;

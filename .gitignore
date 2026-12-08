@@ -31,3 +31,7 @@ dist-ssr
 data/creatorops_db.json
 data/*.tmp
 data/*.unreadable-*
+
+# Vercel build output and CLI link
+.vercel
+.env*

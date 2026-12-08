@@ -10,7 +10,9 @@
     "build": "tsc -b && vite build",
     "start": "node --import tsx/esm server/src/index.ts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:vercel": "pnpm build && node scripts/build-vercel.mjs",
+    "deploy:vercel": "pnpm build:vercel && npx vercel@latest deploy --prebuilt --prod"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -38,6 +40,7 @@
     "@vitejs/plugin-react": "^6.0.3",
     "autoprefixer": "^10.5.4",
     "concurrently": "^10.0.4",
+    "esbuild": "^0.28.2",
     "oxlint": "^1.71.0",
     "postcss": "^8.5.23",
     "tailwindcss": "^3.4.17",
