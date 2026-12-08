@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Creator, Deal, DealStage, Deliverable, DeliverableStatus, DeliverableType, PlatformType, ContentCategory, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
 import { X, Mail, Shield, Tag, Camera, Video, Check } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 const PRESET_COLORS = [
   '#1E4A3B', // bottle green
@@ -96,8 +96,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4 max-h-[75vh] overflow-y-auto">
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Creator or channel name</label>
-            <input
+            <label htmlFor="f-creator-or-channel-name" className="mb-1.5 block text-[13px] font-medium text-ink">Creator or channel name</label>
+            <input id="f-creator-or-channel-name"
               type="text"
               required
               value={name}
@@ -146,11 +146,11 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
             </label>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
+                <label htmlFor="m-instagram-reel" className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
                   <Camera className="w-3 h-3 text-pink-600" />
                   <span>Instagram reel (₹)</span>
                 </label>
-                <input
+                <input id="m-instagram-reel"
                   type="number"
                   required
                   value={instaReelRate}
@@ -161,11 +161,11 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
+                <label htmlFor="m-youtube-video" className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
                   <Video className="w-3 h-3 text-red-600" />
                   <span>YouTube video (₹)</span>
                 </label>
-                <input
+                <input id="m-youtube-video"
                   type="number"
                   required
                   value={youtubeLongVideoRate}
@@ -178,8 +178,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Photo URL</label>
-            <input
+            <label htmlFor="f-photo-url" className="mb-1.5 block text-[13px] font-medium text-ink">Photo URL</label>
+            <input id="f-photo-url"
               type="url"
               value={photoUrl}
               onChange={(e) => setPhotoUrl(e.target.value)}
@@ -196,6 +196,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
                   key={c}
                   type="button"
                   onClick={() => setColorCode(c)}
+                  aria-label={`Calendar colour ${PRESET_COLORS.indexOf(c) + 1}`}
+                  aria-pressed={colorCode === c}
                   className={`w-6 h-6 rounded-full border-2 transition-all ${
                     colorCode === c ? 'scale-110 border-slate-900 shadow-subtle' : 'border-transparent'
                   }`}
@@ -227,8 +229,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">YouTube handle</label>
-              <input
+              <label htmlFor="f-youtube-handle" className="mb-1.5 block text-[13px] font-medium text-ink">YouTube handle</label>
+              <input id="f-youtube-handle"
                 type="text"
                 value={youtubeHandle}
                 onChange={(e) => setYoutubeHandle(e.target.value)}
@@ -237,8 +239,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Instagram handle</label>
-              <input
+              <label htmlFor="f-instagram-handle" className="mb-1.5 block text-[13px] font-medium text-ink">Instagram handle</label>
+              <input id="f-instagram-handle"
                 type="text"
                 value={instagramHandle}
                 onChange={(e) => setInstagramHandle(e.target.value)}
@@ -249,8 +251,8 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Rate notes</label>
-            <textarea
+            <label htmlFor="f-rate-notes" className="mb-1.5 block text-[13px] font-medium text-ink">Rate notes</label>
+            <textarea id="f-rate-notes"
               rows={2}
               value={rateNotes}
               onChange={(e) => setRateNotes(e.target.value)}
@@ -339,11 +341,11 @@ export const EditRateCardModal: React.FC<EditRateCardModalProps> = ({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
+                <label htmlFor="m-instagram-reel-2" className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
                   <Camera className="w-3.5 h-3.5 text-pink-600" />
                   <span>Instagram reel (₹)</span>
                 </label>
-                <input
+                <input id="m-instagram-reel-2"
                   type="number"
                   required
                   value={instaReelRate}
@@ -353,11 +355,11 @@ export const EditRateCardModal: React.FC<EditRateCardModalProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
+                <label htmlFor="m-youtube-video-2" className="mb-1.5 block text-[13px] font-medium text-ink flex items-center gap-1">
                   <Video className="w-3.5 h-3.5 text-red-600" />
                   <span>YouTube video (₹)</span>
                 </label>
-                <input
+                <input id="m-youtube-video-2"
                   type="number"
                   required
                   value={youtubeLongVideoRate}
@@ -369,8 +371,8 @@ export const EditRateCardModal: React.FC<EditRateCardModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Rate notes</label>
-            <textarea
+            <label htmlFor="f-rate-notes-2" className="mb-1.5 block text-[13px] font-medium text-ink">Rate notes</label>
+            <textarea id="f-rate-notes-2"
               rows={3}
               value={rateNotes}
               onChange={(e) => setRateNotes(e.target.value)}
@@ -504,8 +506,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
         <form onSubmit={handleSubmit} className="px-6 py-5 space-y-4 max-h-[75vh] overflow-y-auto">
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Brand</label>
-            <input
+            <label htmlFor="f-brand" className="mb-1.5 block text-[13px] font-medium text-ink">Brand</label>
+            <input id="f-brand"
               type="text"
               required
               value={brandName}
@@ -516,8 +518,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Brand contact email</label>
-            <input
+            <label htmlFor="f-brand-contact-email" className="mb-1.5 block text-[13px] font-medium text-ink">Brand contact email</label>
+            <input id="f-brand-contact-email"
               type="email"
               value={brandContact}
               onChange={(e) => setBrandContact(e.target.value)}
@@ -528,8 +530,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Deal value (₹)</label>
-              <input
+              <label htmlFor="f-deal-value" className="mb-1.5 block text-[13px] font-medium text-ink">Deal value (₹)</label>
+              <input id="f-deal-value"
                 type="number"
                 required
                 value={value}
@@ -540,8 +542,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Agency cut (%)</label>
-              <input
+              <label htmlFor="f-agency-cut" className="mb-1.5 block text-[13px] font-medium text-ink">Agency cut (%)</label>
+              <input id="f-agency-cut"
                 type="number"
                 value={unseenHoursCutPct}
                 onChange={(e) => {
@@ -556,6 +558,9 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
           <div>
             <label className="mb-1.5 block text-[13px] font-medium text-ink">Creators on this deal</label>
+            {creators.length === 0 && (
+              <p className="text-[13px] text-ink-muted">No creators on the roster yet. You can add the deal now and attach creators later from the Roster.</p>
+            )}
             <div className="flex flex-wrap gap-2">
               {creators.map(c => (
                 <button
@@ -577,8 +582,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Stage</label>
-              <select
+              <label htmlFor="f-stage" className="mb-1.5 block text-[13px] font-medium text-ink">Stage</label>
+              <select id="f-stage"
                 value={stage}
                 onChange={(e) => setStage(e.target.value as DealStage)}
                 className="field"
@@ -593,8 +598,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Payment</label>
-              <select
+              <label htmlFor="f-payment" className="mb-1.5 block text-[13px] font-medium text-ink">Payment</label>
+              <select id="f-payment"
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value as PaymentStatusType)}
                 className="field"
@@ -610,8 +615,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Target live date</label>
-              <input
+              <label htmlFor="f-target-live-date" className="mb-1.5 block text-[13px] font-medium text-ink">Target live date</label>
+              <input id="f-target-live-date"
                 type="date"
                 value={targetLiveDate}
                 onChange={(e) => setTargetLiveDate(e.target.value)}
@@ -619,8 +624,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Invoice sent</label>
-              <input
+              <label htmlFor="f-invoice-sent" className="mb-1.5 block text-[13px] font-medium text-ink">Invoice sent</label>
+              <input id="f-invoice-sent"
                 type="date"
                 value={invoiceSentDate}
                 onChange={(e) => setInvoiceSentDate(e.target.value)}
@@ -628,8 +633,8 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Payment due</label>
-              <input
+              <label htmlFor="f-payment-due" className="mb-1.5 block text-[13px] font-medium text-ink">Payment due</label>
+              <input id="f-payment-due"
                 type="date"
                 value={paymentDueDate}
                 onChange={(e) => setPaymentDueDate(e.target.value)}
@@ -686,10 +691,17 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
   const [status, setStatus] = useState<DeliverableStatus>('Not started');
   const [liveUrl, setLiveUrl] = useState('');
 
+  // Each time the dialog opens, start from the deal or date it was opened for.
   useEffect(() => {
-    if (presetDealId) setDealId(presetDealId);
+    if (!isOpen) return;
+    if (presetDealId) {
+      setDealId(presetDealId);
+      const firstCreator = deals.find((d) => d.id === presetDealId)?.creatorIds[0];
+      if (firstCreator) setCreatorId(firstCreator);
+    }
     if (presetTargetLiveDate) setTargetLiveDate(presetTargetLiveDate);
-  }, [presetDealId, presetTargetLiveDate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, presetDealId, presetTargetLiveDate]);
 
   if (!isOpen) return null;
 
@@ -755,8 +767,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Title</label>
-            <input
+            <label htmlFor="f-title" className="mb-1.5 block text-[13px] font-medium text-ink">Title</label>
+            <input id="f-title"
               type="text"
               required
               value={title}
@@ -768,8 +780,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Deal</label>
-              <select
+              <label htmlFor="f-deal" className="mb-1.5 block text-[13px] font-medium text-ink">Deal</label>
+              <select id="f-deal"
                 value={dealId}
                 onChange={(e) => setDealId(e.target.value)}
                 className="field"
@@ -782,8 +794,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Creator</label>
-              <select
+              <label htmlFor="f-creator" className="mb-1.5 block text-[13px] font-medium text-ink">Creator</label>
+              <select id="f-creator"
                 required
                 value={creatorId}
                 onChange={(e) => setCreatorId(e.target.value)}
@@ -798,8 +810,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Platform</label>
-              <select
+              <label htmlFor="f-platform" className="mb-1.5 block text-[13px] font-medium text-ink">Platform</label>
+              <select id="f-platform"
                 value={platform}
                 onChange={(e) => setPlatform(e.target.value as PlatformType)}
                 className="field"
@@ -814,8 +826,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Format</label>
-              <select
+              <label htmlFor="f-format" className="mb-1.5 block text-[13px] font-medium text-ink">Format</label>
+              <select id="f-format"
                 value={type}
                 onChange={(e) => setType(e.target.value as DeliverableType)}
                 className="field"
@@ -833,8 +845,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Draft due</label>
-              <input
+              <label htmlFor="f-draft-due" className="mb-1.5 block text-[13px] font-medium text-ink">Draft due</label>
+              <input id="f-draft-due"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
@@ -843,8 +855,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Target live date</label>
-              <input
+              <label htmlFor="f-target-live-date-2" className="mb-1.5 block text-[13px] font-medium text-ink">Target live date</label>
+              <input id="f-target-live-date-2"
                 type="date"
                 required
                 value={targetLiveDate}
@@ -855,8 +867,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Status</label>
-            <select
+            <label htmlFor="f-status" className="mb-1.5 block text-[13px] font-medium text-ink">Status</label>
+            <select id="f-status"
               value={status}
               onChange={(e) => setStatus(e.target.value as DeliverableStatus)}
               className="field"
@@ -870,8 +882,8 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1.5 block text-[13px] font-medium text-ink">Live link</label>
-            <input
+            <label htmlFor="f-live-link" className="mb-1.5 block text-[13px] font-medium text-ink">Live link</label>
+            <input id="f-live-link"
               type="url"
               value={liveUrl}
               onChange={(e) => setLiveUrl(e.target.value)}
@@ -913,93 +925,101 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
   isOpen,
   onClose
 }) => {
-  const { user } = useAuth();
+  const { user, agency } = useAuth();
   const [recipientEmail, setRecipientEmail] = useState(user?.email || '');
-  const [sentSuccess, setSentSuccess] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSendDigest = (e: React.FormEvent) => {
+  const lines = overdueDeliverables.map((deliv) => {
+    const creator = creators.find((c) => c.id === deliv.creatorId);
+    const deal = deals.find((d) => d.id === deliv.dealId);
+    return `- ${deliv.title}: ${creator?.name || 'Unassigned'} for ${deal?.brandName || 'organic'}, live date ${deliv.targetLiveDate || deliv.dueDate}`;
+  });
+  const subject = `${overdueDeliverables.length} overdue deliverable${overdueDeliverables.length === 1 ? '' : 's'}${agency?.name ? ` at ${agency.name}` : ''}`;
+  const body = overdueDeliverables.length
+    ? `These deliverables are past their live date:\n\n${lines.join('\n')}\n\nSent from CreatorOps.`
+    : 'Nothing is overdue.';
+
+  // No email service is connected, so the digest opens as a draft in the user's own mail app.
+  const handleOpenEmail = (e: React.FormEvent) => {
     e.preventDefault();
-    setSentSuccess(true);
-    setTimeout(() => {
-      setSentSuccess(false);
-      onClose();
-    }, 3500);
+    window.location.href = `mailto:${encodeURIComponent(recipientEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${subject}\n\n${body}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-lg w-full overflow-hidden">
+      <div role="dialog" aria-modal="true" aria-labelledby="digest-title" className="bg-surface rounded-2xl border border-border shadow-modal max-w-lg w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="display text-[22px] leading-tight text-ink">Overdue digest</h3>
-          </div>
+          <h3 id="digest-title" className="display text-[22px] leading-tight text-ink">Overdue digest</h3>
           <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {sentSuccess ? (
-          <div className="p-8 text-center space-y-3">
-            <h4 className="text-[15px] font-medium text-ink">Email sending isn't set up</h4>
-            <p className="text-[13.5px] text-ink-muted">
-              Nothing was sent to {recipientEmail}. Connect an email service to turn this on.
-            </p>
-          </div>
-        ) : (
-          <form onSubmit={handleSendDigest} className="p-6 space-y-4">
-            <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-ink">Send to</label>
-              <input
-                type="email"
-                required
-                value={recipientEmail}
-                onChange={(e) => setRecipientEmail(e.target.value)}
-                className="w-full px-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent font-bold"
-              />
-            </div>
+        <form onSubmit={handleOpenEmail} className="p-6 space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-[13px] font-medium text-ink">Send to</span>
+            <input
+              type="email"
+              required
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+              className="field"
+            />
+          </label>
 
-            <div className="p-3 bg-bg rounded-xl border border-border space-y-2">
-              <div className="flex items-center justify-between text-xs font-bold text-ink">
-                <span>Included in the digest</span>
-                <span className="text-warn font-bold">{overdueDeliverables.length} overdue</span>
-              </div>
-              <div className="divide-y divide-border/60 max-h-48 overflow-y-auto pr-1">
-                {overdueDeliverables.map(deliv => {
-                  const creator = creators.find(c => c.id === deliv.creatorId);
-                  const deal = deals.find(d => d.id === deliv.dealId);
+          <div className="rounded-xl border border-border bg-bg p-3">
+            <div className="flex items-center justify-between text-[13px] font-medium text-ink">
+              <span>In the digest</span>
+              <span className={overdueDeliverables.length ? 'text-warn' : 'text-ink-muted'}>{overdueDeliverables.length} overdue</span>
+            </div>
+            {overdueDeliverables.length === 0 ? (
+              <p className="pt-2 text-[13px] text-ink-muted">Nothing is past its live date.</p>
+            ) : (
+              <div className="mt-1 max-h-48 divide-y divide-border/60 overflow-y-auto pr-1">
+                {overdueDeliverables.map((deliv) => {
+                  const creator = creators.find((c) => c.id === deliv.creatorId);
+                  const deal = deals.find((d) => d.id === deliv.dealId);
                   return (
-                    <div key={deliv.id} className="py-2 text-xs flex items-center justify-between">
-                      <div>
-                        <p className="font-bold text-ink">{deliv.title}</p>
-                        <p className="text-[11.5px] text-slate-500">
-                          {creator?.name} • {deal?.brandName || 'Direct'}
+                    <div key={deliv.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-ink">{deliv.title}</p>
+                        <p className="truncate text-[12px] text-ink-muted">
+                          {creator?.name} for {deal?.brandName || 'organic'}
                         </p>
                       </div>
-                      <span className="text-[11.5px] font-bold text-warn bg-warn-bg px-2 py-0.5 rounded border border-warn-border">
-                        Live date {deliv.targetLiveDate || deliv.dueDate}
-                      </span>
+                      <span className="shrink-0 text-[12px] text-warn">Live date {deliv.targetLiveDate || deliv.dueDate}</span>
                     </div>
                   );
                 })}
               </div>
-            </div>
+            )}
+          </div>
 
-            <div className="pt-2 flex justify-end gap-2">
-              <button type="button" onClick={onClose} className="btn-ghost h-9">
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="btn-primary h-9"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                <span>Send digest</span>
-              </button>
-            </div>
-          </form>
-        )}
+          <p className="text-[12.5px] text-ink-muted">Opens a draft in your email app, ready to send.</p>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={handleCopy} className="btn-ghost h-9">
+              {copied ? <Check className="h-3.5 w-3.5" /> : null}
+              {copied ? 'Copied' : 'Copy text'}
+            </button>
+            <button type="submit" className="btn-primary h-9">
+              <Mail className="h-3.5 w-3.5" />
+              Open in email app
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ export const calendarRouter = Router();
 
 // RFC 5545 text escaping. Without it a deliverable title containing a line
 // break could inject extra properties or events into the feed.
-const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n|\r/g, '\\n');
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n|\r/g, '\\n');
 
 const safeEqual = (a: string, b: string) => {
   const x = Buffer.from(a);

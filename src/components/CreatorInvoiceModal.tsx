@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { agencyCutPct } from '../lib/money';
 import type { Agency, AgencyBilling, Creator, CreatorBilling } from '../types/creatorops';
 import { X, Printer, AlertCircle } from 'lucide-react';
 import { formatINR } from '../lib/format';
 import { api } from '../lib/api';
-import { PrintPortal, printNextFrame } from './PrintPortal';
+import { PrintPortal } from './PrintPortal';
+import { printNextFrame } from '../lib/print';
 
 interface CreatorInvoiceModalProps {
   agency: Agency;
@@ -103,7 +105,7 @@ export const CreatorInvoiceModal: React.FC<CreatorInvoiceModalProps> = ({
 
   // A deal with several creators is split evenly between them.
   const shareCount = Math.max(1, deal?.creatorIds.length ?? 1);
-  const cutPct = deal ? deal.commissionPct + (deal.unseenHoursCutPct || 0) : 0;
+  const cutPct = deal ? agencyCutPct(deal) : 0;
   const amount = deal ? round2(((deal.value * (100 - cutPct)) / 100) / shareCount) : 0;
   const rate = round2(amount / Math.max(1, posts));
   const half = round2(amount * 0.09);

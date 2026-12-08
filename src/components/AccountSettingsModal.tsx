@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { api } from '../lib/api';
 import type { Manager } from '../types/creatorops';
 import { 
@@ -294,10 +294,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               )}
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink">Name</label>
+                <label htmlFor="acct-name" className="mb-1.5 block text-[13px] font-medium text-ink">Name</label>
                 <div className="relative">
                   <User className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
+                  <input id="acct-name"
                     type="text"
                     required
                     value={name}
@@ -308,10 +308,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink">Email</label>
+                <label htmlFor="acct-email" className="mb-1.5 block text-[13px] font-medium text-ink">Email</label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
+                  <input id="acct-email"
                     type="email"
                     required
                     value={email}
@@ -323,8 +323,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
               {emailChanged && (
                 <div>
-                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
-                  <input
+                  <label htmlFor="acct-current-password" className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
+                  <input id="acct-current-password"
                     type="password"
                     required
                     autoComplete="current-password"
@@ -376,10 +376,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               )}
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
+                <label htmlFor="acct-current-password-2" className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
+                  <input id="acct-current-password-2"
                     type="password"
                     required
                     value={currentPassword}
@@ -392,10 +392,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1.5 block text-[13px] font-medium text-ink">New password</label>
+                  <label htmlFor="acct-new-password" className="mb-1.5 block text-[13px] font-medium text-ink">New password</label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
+                    <input id="acct-new-password"
                       type="password"
                       required
                       value={newPassword}
@@ -407,10 +407,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Confirm new password</label>
+                  <label htmlFor="acct-confirm-new-password" className="mb-1.5 block text-[13px] font-medium text-ink">Confirm new password</label>
                   <div className="relative">
                     <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
+                    <input id="acct-confirm-new-password"
                       type="password"
                       required
                       value={confirmPassword}
@@ -453,7 +453,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               {/* AGENCY NAME EDIT FORM */}
               <form onSubmit={handleUpdateAgencyName} className="p-4 bg-slate-50 rounded-xl border border-border space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Agency name</label>
+                  <label htmlFor="acct-agency-name" className="mb-1.5 block text-[13px] font-medium text-ink">Agency name</label>
                   <button
                     type="submit"
                     disabled={teamLoading}
@@ -462,7 +462,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                     Update Name
                   </button>
                 </div>
-                <input
+                <input id="acct-agency-name"
                   type="text"
                   required
                   value={agencyName}

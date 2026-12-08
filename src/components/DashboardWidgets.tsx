@@ -1,9 +1,10 @@
 import React from 'react';
+import { agencyCutOf } from '../lib/money';
 import type { Agency, Deliverable, Deal, Creator, DeliverableStatus } from '../types/creatorops';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatINR } from '../lib/format';
-import { STAGES, STAGE_TONE } from './KanbanBoard';
+import { STAGES, STAGE_TONE } from '../lib/stages';
 
 interface DashboardWidgetsProps {
   agency: Agency;
@@ -28,7 +29,7 @@ const dayParts = (iso: string) => {
 const daysBetween = (fromISO: string, toISO: string) =>
   Math.round((new Date(toISO + 'T00:00:00').getTime() - new Date(fromISO + 'T00:00:00').getTime()) / 86400000);
 
-const cutOf = (d: Deal) => (d.value * (d.commissionPct + (d.unseenHoursCutPct || 0))) / 100;
+const cutOf = agencyCutOf;
 
 export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
   agency,

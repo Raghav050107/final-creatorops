@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { agencyCutPct } from '../lib/money';
 import { Paged } from './Paged';
 import type { Agency, Creator, Deal, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
 import { Plus, Trash2, Printer, Receipt } from 'lucide-react';
 import { formatINR, dealMonths } from '../lib/format';
 import { EditRateCardModal } from './Modals';
-import { PrintPortal, printNextFrame } from './PrintPortal';
+import { PrintPortal } from './PrintPortal';
+import { printNextFrame } from '../lib/print';
 
 interface CreatorRosterProps {
   agency: Agency;
@@ -96,9 +98,24 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
       </div>
 
       {filteredCreators.length === 0 && (
-        <div className="panel px-6 py-12 text-center">
-          <p className="text-[14px] text-ink">No creators match this filter.</p>
-          <p className="mt-1 text-[13px] text-ink-muted">Switch to All, or add a creator to the roster.</p>
+        <div className="panel px-6 py-14 text-center">
+          {agency.creators.length === 0 ? (
+            <>
+              <p className="display text-[24px] text-ink">No creators yet</p>
+              <p className="mx-auto mt-2 max-w-sm text-[13.5px] text-ink-muted">
+                Add the creators you represent. Their rates fill in quotes, and every deal and payout is tracked against them.
+              </p>
+              <button onClick={() => setIsAddModalOpen(true)} className="btn-primary mt-5 h-10">
+                <Plus className="h-4 w-4" />
+                Add your first creator
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-[14px] text-ink">No creators match this filter.</p>
+              <p className="mt-1 text-[13px] text-ink-muted">Switch to All to see the whole roster.</p>
+            </>
+          )}
         </div>
       )}
 
@@ -108,7 +125,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
         const isExclusive = (creator.representationType || 'In-House Exclusive') === 'In-House Exclusive';
         const gross = creatorDeals.reduce((sum, d) => sum + d.value, 0);
         const netPayout = creatorDeals.reduce((sum, d) => {
-          const cutPct = d.commissionPct + (d.unseenHoursCutPct || 0);
+          const cutPct = agencyCutPct(d);
           return sum + (d.value * (100 - cutPct)) / 100;
         }, 0);
 
@@ -210,7 +227,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
                   </thead>
                   <tbody className="divide-y divide-border border-t border-border">
                     {<Paged items={creatorDeals} pageSize={10} wrap={(b) => <tr><td colSpan={6} className="px-6 py-2">{b}</td></tr>}>{(visible) => visible.map((deal) => {
-                      const cutPct = deal.commissionPct + (deal.unseenHoursCutPct || 0);
+                      const cutPct = agencyCutPct(deal);
                       const agencyCutVal = (deal.value * cutPct) / 100;
                       const status = deal.paymentStatus || 'Invoice Pending';
                       return (
@@ -272,7 +289,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
 const CreatorStatement: React.FC<{ agencyName: string; creator: Creator; deals: Deal[]; period: string }> = ({ agencyName, creator, deals, period }) => {
   const rows = deals.map(d => {
     const split = Math.max(1, d.creatorIds.length);
-    const cutPct = d.commissionPct + (d.unseenHoursCutPct || 0);
+    const cutPct = agencyCutPct(d);
     const value = d.value / split;
     const cut = (value * cutPct) / 100;
     return { d, value, cut, share: value - cut, cutPct, split };

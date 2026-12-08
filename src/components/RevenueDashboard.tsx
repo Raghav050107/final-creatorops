@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
-import type { Agency, Deal } from '../types/creatorops';
+import { agencyCutPct } from '../lib/money';
+import type { Agency } from '../types/creatorops';
 import { formatINR, dealMonths } from '../lib/format';
 
 interface RevenueDashboardProps {
   agency: Agency;
 }
 
-const cutPctOf = (d: Deal) => d.commissionPct + (d.unseenHoursCutPct || 0);
+const cutPctOf = agencyCutPct;
 
 export const RevenueDashboard: React.FC<RevenueDashboardProps> = ({ agency }) => {
   const [selectedMonth, setSelectedMonth] = useState<string>('all');

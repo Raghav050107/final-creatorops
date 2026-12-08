@@ -24,7 +24,7 @@ interface SidebarProps {
   onCloseMobile?: () => void;
 }
 
-export const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType }[] = [
+const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType }[] = [
   { id: 'dashboard', label: 'Overview', icon: LayoutGrid },
   { id: 'deals', label: 'Deals', icon: Columns3 },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },

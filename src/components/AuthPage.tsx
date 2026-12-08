@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 import { Smartphone, ArrowRight } from 'lucide-react';
 import { ProductMark } from './Sidebar';
 
@@ -148,7 +148,12 @@ export const AuthPage: React.FC = () => {
       {/* Form */}
       <section className="flex items-center justify-center px-5 py-12 sm:px-10">
         <div className="w-full max-w-[380px]">
-          <ProductMark className="mb-12 lg:hidden" />
+          <div className="mb-12 lg:hidden">
+            <ProductMark />
+            <p className="mt-4 text-[14px] leading-relaxed text-ink-muted">
+              The back office for talent agencies: brand deals, posting calendar, commission and creator payouts in one ledger.
+            </p>
+          </div>
 
           <h2 className="display text-[40px] leading-[1.05] tracking-tight text-ink">
             {mode === 'login' ? 'Sign in' : mode === 'code' ? 'Sign in with a code' : 'Create an agency'}

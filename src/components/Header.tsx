@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import type { Manager } from '../types/creatorops';
 import { Mail, LogOut, Settings, Menu, Smartphone, Check } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/useAuth';
 
 interface HeaderProps {
   title: string;
@@ -98,6 +98,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
+              aria-label={`Account menu for ${displayName}`}
               className="flex items-center gap-2.5 rounded-full border border-transparent py-1 pl-1 pr-1 transition-colors hover:border-border hover:bg-white sm:pr-3"
             >
               {avatar ? (

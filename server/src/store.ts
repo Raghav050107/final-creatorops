@@ -23,6 +23,11 @@ export interface Store {
    * yet). Returns the new version, or null when someone else saved first.
    */
   save(doc: DatabaseSchema, expected: number | null): Promise<number | null>;
+  /**
+   * Counts one hit against `key` in a fixed window shared by every server instance.
+   * Only stores that are shared implement it; the API falls back to memory otherwise.
+   */
+  hit?(key: string, windowMs: number): Promise<{ count: number; resetAt: number }>;
 }
 
 /**
@@ -76,7 +81,9 @@ export class PostgresStore implements Store {
   readonly shared = true;
   private pool: pg.Pool;
   private table: string;
+  private limitsTable: string;
   private readyPromise: Promise<void> | null = null;
+  private limitsReady: Promise<void> | null = null;
 
   constructor(url: string) {
     const host = (() => {
@@ -89,6 +96,7 @@ export class PostgresStore implements Store {
     const schema = process.env.DATABASE_SCHEMA || 'public';
     if (!/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('DATABASE_SCHEMA must be a plain lowercase name');
     this.table = `"${schema}".creatorops_state`;
+    this.limitsTable = `"${schema}".creatorops_rate_limits`;
 
     const local = host === 'localhost' || host === '127.0.0.1' || host === '::1';
     const mode = process.env.DATABASE_SSL || (local ? 'disable' : 'verify');
@@ -141,6 +149,44 @@ export class PostgresStore implements Store {
       throw err;
     });
     return this.readyPromise;
+  }
+
+  // Same rule as ready(): create the rate-limit table only when it is missing.
+  private readyLimits() {
+    this.limitsReady ??= (async () => {
+      const { rows } = await this.pool.query<{ t: string | null }>(`SELECT to_regclass($1) AS t`, [this.limitsTable]);
+      if (!rows[0].t) {
+        await this.pool.query(`
+          CREATE TABLE IF NOT EXISTS ${this.limitsTable} (
+            key text PRIMARY KEY,
+            count integer NOT NULL,
+            reset_at timestamptz NOT NULL
+          )`);
+      }
+    })().catch(err => {
+      this.limitsReady = null;
+      throw err;
+    });
+    return this.limitsReady;
+  }
+
+  async hit(key: string, windowMs: number): Promise<{ count: number; resetAt: number }> {
+    await this.readyLimits();
+    // One atomic statement: start a new window when the old one has ended, else count up.
+    const { rows } = await this.pool.query<{ count: number; reset_at: Date }>(
+      `INSERT INTO ${this.limitsTable} AS r (key, count, reset_at)
+       VALUES ($1, 1, now() + make_interval(secs => $2::double precision / 1000))
+       ON CONFLICT (key) DO UPDATE SET
+         count    = CASE WHEN r.reset_at <= now() THEN 1 ELSE r.count + 1 END,
+         reset_at = CASE WHEN r.reset_at <= now() THEN EXCLUDED.reset_at ELSE r.reset_at END
+       RETURNING count, reset_at`,
+      [key, windowMs]
+    );
+    // Now and then, clear windows that ended over a day ago so the table stays small.
+    if (Math.random() < 0.01) {
+      this.pool.query(`DELETE FROM ${this.limitsTable} WHERE reset_at < now() - interval '1 day'`).catch(() => {});
+    }
+    return { count: rows[0].count, resetAt: new Date(rows[0].reset_at).getTime() };
   }
 
   async load(): Promise<Snapshot | null> {

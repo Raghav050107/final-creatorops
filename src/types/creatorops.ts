@@ -104,6 +104,7 @@ export interface DealNote {
   date: string;
   author: string;
   text: string;
+  createdAt?: string;
 }
 
 export interface Deal {

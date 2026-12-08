@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { STAGES, STAGE_TONE } from '../lib/stages';
 import { Paged } from './Paged';
 import type { Agency, Creator, Deal, Deliverable, DealStage, CreatorRepresentationType, DealNote } from '../types/creatorops';
 import { Plus, Trash2, Search, Receipt, MessageSquare, CalendarPlus, X } from 'lucide-react';
@@ -24,16 +25,13 @@ interface KanbanBoardProps {
   searchQuery?: string;
 }
 
-export const STAGES: DealStage[] = ['Inbound', 'Negotiating', 'Signed', 'In Progress', 'Delivered', 'Paid'];
-
-// One tonal ramp: stages are a sequence, so colour deepens as a deal moves right.
-export const STAGE_TONE: Record<DealStage, string> = {
-  Inbound: '#B4BBBF',
-  Negotiating: '#8DB6A1',
-  Signed: '#5C9179',
-  'In Progress': '#2B5B49',
-  Delivered: '#A8834A',
-  Paid: '#123027',
+// Notes carry an ISO timestamp; format it here so the time is the reader's local time,
+// not the server's (the live server runs in UTC).
+const noteTime = (note: DealNote) => {
+  const at = note.createdAt;
+  return at
+    ? new Date(at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : note.date;
 };
 
 const shortDate = (iso?: string) =>
@@ -361,6 +359,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   rows={3}
                   value={newNoteInput}
                   onChange={(e) => setNewNoteInput(e.target.value)}
+                  aria-label="New note"
                   placeholder="Brief, promo code, feedback from the brand…"
                   className="field resize-none"
                 />
@@ -382,7 +381,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                       <li key={note.id} className="group/note">
                         <div className="flex items-center justify-between text-[12.5px] text-ink-muted">
                           <span>
-                            <span className="font-medium text-ink">{note.author}</span>, {note.date}
+                            <span className="font-medium text-ink">{note.author}</span>, {noteTime(note)}
                           </span>
                           {!note.id.startsWith('legacy') && (
                             <button

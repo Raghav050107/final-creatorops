@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Agency, Creator, Deal, Deliverable, DealStage, DeliverableStatus, Manager } from './types/creatorops';
 import { api, ApiError } from './lib/api';
-import { useAuth } from './context/AuthContext';
+import { useAuth } from './context/useAuth';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { DashboardWidgets } from './components/DashboardWidgets';
@@ -52,6 +52,11 @@ export const App: React.FC = () => {
   const [isAddCreatorModalOpen, setIsAddCreatorModalOpen] = useState(false);
   const [isAddDealModalOpen, setIsAddDealModalOpen] = useState(false);
   const [isAddDeliverableModalOpen, setIsAddDeliverableModalOpen] = useState(false);
+  const [deliverablePreset, setDeliverablePreset] = useState<{ dealId?: string; date?: string }>({});
+  const openScheduleModal = (dealId?: string, date?: string) => {
+    setDeliverablePreset({ dealId, date });
+    setIsAddDeliverableModalOpen(true);
+  };
   const [isEmailDigestModalOpen, setIsEmailDigestModalOpen] = useState(false);
   const [isInvoiceModalOpen, setIsInvoiceModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -351,6 +356,7 @@ export const App: React.FC = () => {
               onAddActivityLog={handleAddActivityLog}
               onDeleteDeal={handleDeleteDeal}
               openAddDealModal={() => setIsAddDealModalOpen(true)}
+              openAddDeliverableModal={(dealId: string) => openScheduleModal(dealId)}
               onOpenInvoiceModal={(creatorId: string, dealId?: string) => {
                 setSelectedInvoiceCreatorId(creatorId);
                 setSelectedInvoiceDealId(dealId);
@@ -366,7 +372,7 @@ export const App: React.FC = () => {
               onUpdateDeliverableDetails={handleUpdateDeliverableDetails}
               onUpdateDeliverableMetrics={handleUpdateDeliverableMetrics}
               onDeleteDeliverable={handleDeleteDeliverable}
-              onOpenScheduleModal={() => setIsAddDeliverableModalOpen(true)}
+              onOpenScheduleModal={(dealId?: string, date?: string) => openScheduleModal(dealId, date)}
             />
           )}
 
@@ -430,6 +436,8 @@ export const App: React.FC = () => {
       <AddDeliverableModal
         deals={agency.deals}
         creators={agency.creators}
+        presetDealId={deliverablePreset.dealId}
+        presetTargetLiveDate={deliverablePreset.date}
         isOpen={isAddDeliverableModalOpen}
         onClose={() => setIsAddDeliverableModalOpen(false)}
         onSaveDeliverable={handleSaveDeliverable}

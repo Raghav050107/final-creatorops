@@ -15,7 +15,7 @@ safe.
 | 6 | Hide `.env` and secret files from the web | Fixed | The API never served them. The Vite dev server did serve `data/creatorops_db.json` (with password hashes) and server code; `vite.config.ts` now blocks `data/`, `server/`, `.env*`, `.git` and key files (403). |
 | 7 | Hash passwords | Pass | bcrypt, cost 12. Every stored password is a hash. |
 | 8 | Whole app over HTTPS | Fixed | In production, plain-HTTP requests behind the host's proxy are redirected to HTTPS (301; writes get 403). HSTS is sent for a year. Render and Netlify provide the certificates. |
-| 9 | Rate-limit sign-in and password reset | Pass | Sign-in (per IP and per account), sign-up, password and email changes, and pairing codes are limited (429 after the limit). There is no email-based password reset to limit. |
+| 9 | Rate-limit sign-in and password reset | Fixed | Limits are counted in the database (table `creatorops_rate_limits`, hashed keys only), so every Vercel instance shares them; tested across two separate instances. Sign-in (per IP and per account), sign-up, password and email changes, and pairing codes are limited (429 after the limit). There is no email-based password reset to limit. |
 | 10 | Lock CORS to your own site | Pass | Only origins in `CORS_ORIGINS` get CORS headers; writes from other origins are refused (403). |
 | 11 | Timeouts on external calls | Fixed | YouTube lookups time out after 8 s, database connections after 10 s and queries after 15 s, browser requests after 20 s; the server drops stalled clients after 30 s. |
 | 12 | Never log tokens or passwords | Fixed | Production used to print a generated admin password to the log. It no longer creates one. Request logs record method, path and status only; the YouTube key is never logged. |
@@ -32,6 +32,29 @@ safe.
 
 ## Also fixed
 
+Second audit (8 December 2026):
+
+- The agency cut was added twice (a 15% cut counted as 30%) in Overview,
+  Revenue, roster statements and payout invoices, so invoices underpaid
+  creators. Every screen now uses one cut.
+- "Schedule a deliverable" on deal cards did nothing; it now opens the dialog
+  for that deal.
+- Calendar files did not escape semicolons in titles.
+- Note times were formatted on the server (UTC on Vercel); they now show in
+  the reader's time zone.
+- The overdue digest now opens a draft in the user's email app instead of
+  a button that sent nothing.
+- Empty new workspaces show clear first steps; every form field and button
+  has an accessible name.
+- Five vulnerable server dependencies (one critical) and several build-tool
+  ones were updated; `pnpm audit` reports none.
+- Added a page description, link-preview image, `robots.txt`, `sitemap.xml`,
+  `favicon.ico`, app icons and a web manifest. If the site moves to its own
+  domain, update the address in `index.html`, `public/robots.txt` and
+  `public/sitemap.xml`.
+
+First audit:
+
 - When no YouTube key was set, the "sync views" button used to make up view,
   like and comment counts from the video ID and save them as real numbers,
   which then appeared in reports. It now says the lookup isn't set up, and
@@ -42,7 +65,6 @@ safe.
 - Sign-in tokens are kept in the browser's local storage. That is common, but a
   script injected into the page could read them. The strict Content Security
   Policy is the main defence.
-- Rate limits are counted in memory, so they hold for one API instance only.
 - Older commits still contain a copy of the database with password hashes.
   Change the admin password once the live site is up.
 

@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { api, ApiError } from '../lib/api';
+import { AuthContext } from './authContextObject';
 
 export interface AuthUser {
   id: string;
@@ -17,7 +18,7 @@ export interface AuthAgency {
   currency: string;
 }
 
-interface AuthContextType {
+export interface AuthContextType {
   user: AuthUser | null;
   agency: AuthAgency | null;
   token: string | null;
@@ -37,7 +38,7 @@ interface AuthContextType {
   switchDemoUser: (userType: 'jordan' | 'sam') => Promise<void>;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
 
 // Left over from the old offline mode; removed on load so stale copies of the
 // workspace don't linger in the browser.
@@ -154,10 +155,4 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {children}
     </AuthContext.Provider>
   );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within an AuthProvider');
-  return context;
 };

@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { IS_PROD } from './config';
 import { createStore, type Store } from './store';
 import { HttpError } from './validate';
-import type { DatabaseSchema, Agency, User, Creator, Deal, DealNote, Deliverable, Report } from './types';
+import type { DatabaseSchema, Agency, User, Creator, Deal, Deliverable, Report } from './types';
 
 
 // Demo data (sample agency, deals and the admin123 test accounts) is only for
@@ -351,6 +351,11 @@ class Database {
     }
   }
 
+  /** The shared rate-limit counter, when the store has one (Postgres). */
+  get sharedCounter(): NonNullable<Store['hit']> | null {
+    return this.store.hit ? this.store.hit.bind(this.store) : null;
+  }
+
   get storeDescription() {
     return this.store.description;
   }
@@ -428,7 +433,7 @@ class Database {
   }
 
   public getAgencyUsers(agencyId: string): Omit<User, 'passwordHash'>[] {
-    return this.data.users.filter(u => u.agencyId === agencyId).map(({ passwordHash, ...user }) => user);
+    return this.data.users.filter(u => u.agencyId === agencyId).map(({ passwordHash: _passwordHash, ...user }) => user);
   }
 }
 

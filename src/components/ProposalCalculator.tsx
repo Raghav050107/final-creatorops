@@ -37,17 +37,22 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
   const [bundleDiscountPct, setBundleDiscountPct] = useState<number>(0);
   const [selectedCreatorId, setSelectedCreatorId] = useState<string>(agency.creators[0]?.id || '');
   
-  const [deliverables, setDeliverables] = useState<DeliverableSelection[]>([
-    {
-      id: 'sel_1',
-      creatorId: agency.creators[0]?.id || '',
-      title: 'YouTube 60s integration',
-      type: 'video',
-      platform: 'YouTube',
-      unitPrice: 30000,
-      quantity: 1
-    }
-  ]);
+  // Start with one example line, but only when there is a creator to put it against.
+  const [deliverables, setDeliverables] = useState<DeliverableSelection[]>(() =>
+    agency.creators[0]
+      ? [
+          {
+            id: 'sel_1',
+            creatorId: agency.creators[0].id,
+            title: 'YouTube 60s integration',
+            type: 'video',
+            platform: 'YouTube',
+            unitPrice: 30000,
+            quantity: 1,
+          },
+        ]
+      : []
+  );
 
   const [copied, setCopied] = useState(false);
   const [converted, setConverted] = useState(false);
@@ -61,14 +66,14 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     if (!creator) return;
 
     let inferredPrice = preset.defaultPrice;
-    if (preset.label.toLowerCase().includes('dedicated') && creator.rateNotes.includes('₹')) {
-      const match = creator.rateNotes.match(/Dedicated[^₹]*₹([\d,]+)/i);
+    if (preset.label.toLowerCase().includes('dedicated') && (creator.rateNotes || '').includes('₹')) {
+      const match = (creator.rateNotes || '').match(/Dedicated[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
-    } else if (preset.label.toLowerCase().includes('integration') && creator.rateNotes.includes('₹')) {
-      const match = creator.rateNotes.match(/Integration[^₹]*₹([\d,]+)/i);
+    } else if (preset.label.toLowerCase().includes('integration') && (creator.rateNotes || '').includes('₹')) {
+      const match = (creator.rateNotes || '').match(/Integration[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
-    } else if (preset.label.toLowerCase().includes('reel') && creator.rateNotes.includes('₹')) {
-      const match = creator.rateNotes.match(/Reel[^₹]*₹([\d,]+)/i);
+    } else if (preset.label.toLowerCase().includes('reel') && (creator.rateNotes || '').includes('₹')) {
+      const match = (creator.rateNotes || '').match(/Reel[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
     }
 
@@ -186,7 +191,8 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
                 <button
                   key={preset.label}
                   onClick={() => handleAddPreset(preset)}
-                  className="h-9 rounded-md border border-border bg-white px-3 text-[13px] text-ink transition-colors hover:border-slate-300 hover:bg-slate-50"
+                  disabled={agency.creators.length === 0}
+                  className="h-9 rounded-md border border-border bg-white px-3 text-[13px] text-ink transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {preset.label}
                 </button>
@@ -207,7 +213,9 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
 
           {deliverables.length === 0 ? (
             <p className="border-t border-border px-6 py-10 text-center text-[13.5px] text-ink-muted">
-              Pick a creator and a deliverable above to start the quote.
+              {agency.creators.length === 0
+                ? 'Add a creator to the roster first. Quotes are built from their rates.'
+                : 'Pick a creator and a deliverable above to start the quote.'}
             </p>
           ) : (
             <div className="overflow-x-auto">

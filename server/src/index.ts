@@ -12,8 +12,11 @@ import { calendarRouter } from './routes/calendar';
 import { reportsRouter } from './routes/reports';
 import { youtubeRouter } from './routes/youtube';
 import { requireAuth, requireOwnerOrManager } from './auth';
-import { errorHandler, notFound, rateLimit, securityHeaders } from './security';
+import { errorHandler, notFound, rateLimit, securityHeaders, setSharedRateLimitCounter } from './security';
 import { db } from './db';
+
+// With Postgres, rate limits are counted in the database so all instances share them.
+setSharedRateLimitCounter(db.sharedCounter);
 
 const app = express();
 app.disable('x-powered-by');
