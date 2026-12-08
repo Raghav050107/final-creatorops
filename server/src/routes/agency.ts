@@ -1,159 +1,198 @@
 import { Router } from 'express';
 import type { Response } from 'express';
+import crypto from 'crypto';
 import { db } from '../db';
-import { requireAuth, requireOwnerOrManager, type AuthenticatedRequest, hashPassword } from '../auth';
-import type { User } from '../types';
+import { requireAuth, requireOwnerOrManager, requireOwner, hashPassword, verifyPassword, toPublicUser, type AuthenticatedRequest } from '../auth';
+import { HttpError, newId, parse, ROLES, v } from '../validate';
+import type { User, UserRole } from '../types';
+import { publicAgency } from './auth';
 
 export const agencyRouter = Router();
 
-// Get agency details and full aggregate workspace bundle
-agencyRouter.get('/', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
+const avatarFor = (name: string) => `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
+const roleLabel = (role: UserRole) =>
+  role === 'owner' ? 'Agency Principal / Owner' : role === 'viewer' ? 'Viewer' : 'Campaign Operations Manager';
+
+// Full workspace bundle for the signed-in user's agency.
+agencyRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const agency = db.findAgencyById(agencyId);
-
-  if (!agency) {
-    res.status(404).json({ error: 'Agency not found' });
-    return;
-  }
-
-  const teamMembers = db.getAgencyUsers(agencyId);
-  const creators = db.getAgencyCreators(agencyId);
-  const deals = db.getAgencyDeals(agencyId);
-  const deliverables = db.getAgencyDeliverables(agencyId);
-  const reports = db.getAgencyReports(agencyId);
-
+  const agency = db.findAgencyById(agencyId)!;
   res.json({
-    id: agency.id,
-    name: agency.name,
-    slug: agency.slug,
+    ...publicAgency(agency),
     currency: agency.currency || 'INR',
-    managers: teamMembers.map(u => ({
+    managers: db.getAgencyUsers(agencyId).map(u => ({
       id: u.id,
       agencyId: u.agencyId,
       name: u.name,
       email: u.email,
-      avatarUrl: u.avatarUrl || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(u.name)}`,
-      role: u.role === 'owner' ? 'Agency Principal / Owner' : 'Campaign Operations Manager'
+      avatarUrl: u.avatarUrl || avatarFor(u.name),
+      role: roleLabel(u.role),
+      accessRole: u.role,
     })),
-    creators,
-    deals,
-    deliverables,
-    reports
+    creators: db.getAgencyCreators(agencyId),
+    deals: db.getAgencyDeals(agencyId),
+    deliverables: db.getAgencyDeliverables(agencyId),
+    reports: db.getAgencyReports(agencyId),
   });
 });
 
-// Update Agency profile (Name & Logo)
-agencyRouter.put('/', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+agencyRouter.put('/', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const body = parse(
+    req.body,
+    {
+      name: v.string({ max: 80 }),
+      logoUrl: v.optional(v.url()),
+      billing: v.optional(
+        v.object({ legalName: v.optional(v.string({ max: 120 })), address: v.optional(v.string({ max: 400 })), gstin: v.optional(v.gstin()) })
+      ),
+    },
+    { partial: true }
+  );
+  const agency = await db.mutate(data => {
+    const a = data.agencies.find(x => x.id === req.user!.agencyId)!;
+    if (body.name !== undefined) a.name = body.name;
+    if ('logoUrl' in body) a.logoUrl = body.logoUrl;
+    if (body.billing) a.billing = { ...a.billing, ...body.billing };
+    return a;
+  });
+  res.json({ message: 'Agency profile updated', agency: publicAgency(agency) });
+});
+
+// Rules for team changes:
+// - only an owner can grant or remove the owner role, or edit/remove an owner;
+// - nobody changes their own role (no self-promotion, no locking yourself out);
+// - the agency always keeps at least one owner.
+function assertCanManage(actor: AuthenticatedRequest['user'], target: User | undefined, newRole?: UserRole) {
+  if (!target) throw new HttpError(404, 'Team member not found');
+  if (actor!.role !== 'owner' && (target.role === 'owner' || newRole === 'owner')) {
+    throw new HttpError(403, 'Only an owner can change owner accounts');
+  }
+  if (target.id === actor!.userId && newRole && newRole !== target.role) {
+    throw new HttpError(403, 'You cannot change your own role');
+  }
+}
+
+const memberSpec = {
+  name: v.string({ max: 80 }),
+  email: v.email(),
+  password: v.password(),
+  role: v.optional(v.oneOf(ROLES)),
+};
+
+async function addMember(req: AuthenticatedRequest, res: Response) {
+  const body = parse(req.body, memberSpec);
+  const role: UserRole = body.role ?? 'manager';
+  if (role === 'owner' && req.user!.role !== 'owner') throw new HttpError(403, 'Only an owner can add another owner');
+  if (db.findUserByEmail(body.email)) throw new HttpError(409, 'An account with this email already exists');
+
+  const user: User = {
+    id: newId('user'),
+    agencyId: req.user!.agencyId,
+    name: body.name,
+    email: body.email,
+    passwordHash: await hashPassword(body.password),
+    role,
+    avatarUrl: avatarFor(body.name),
+    tokenVersion: 0,
+    createdAt: new Date().toISOString(),
+  };
+  await db.mutate(data => {
+    if (data.users.some(u => u.email.toLowerCase() === user.email)) throw new HttpError(409, 'An account with this email already exists');
+    data.users.push(user);
+  });
+  res.status(201).json({ message: 'Team member added', user: toPublicUser(user) });
+}
+
+agencyRouter.post('/managers', requireAuth, requireOwnerOrManager, addMember);
+
+agencyRouter.put('/managers/:managerId', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const body = parse(req.body, { name: v.string({ max: 80 }), email: v.email(), role: v.optional(v.oneOf(ROLES)) });
   const agencyId = req.user!.agencyId;
-  const { name, logoUrl } = req.body;
+  const target = db.getRaw().users.find(u => u.id === req.params.managerId && u.agencyId === agencyId);
+  assertCanManage(req.user, target, body.role);
 
-  let updatedAgency = null;
-  db.mutate(data => {
-    const idx = data.agencies.findIndex(a => a.id === agencyId);
-    if (idx !== -1) {
-      if (name) data.agencies[idx].name = name.trim();
-      if (logoUrl !== undefined) data.agencies[idx].logoUrl = logoUrl;
-      updatedAgency = data.agencies[idx];
+  const other = db.findUserByEmail(body.email);
+  if (other && other.id !== target!.id) throw new HttpError(409, 'This email is already used by another account');
+
+  const updated = await db.mutate(data => {
+    const u = data.users.find(x => x.id === target!.id)!;
+    const roleChanged = body.role !== undefined && body.role !== u.role;
+    const emailChanged = body.email !== u.email.toLowerCase();
+    if (roleChanged && u.role === 'owner' && data.users.filter(x => x.agencyId === agencyId && x.role === 'owner').length <= 1) {
+      throw new HttpError(409, 'The agency needs at least one owner');
     }
+    u.name = body.name;
+    u.email = body.email;
+    u.avatarUrl = avatarFor(body.name);
+    if (body.role) u.role = body.role;
+    // A changed role or email signs that person out so the change applies everywhere.
+    if (roleChanged || emailChanged) u.tokenVersion = (u.tokenVersion ?? 0) + 1;
+    return u;
   });
-
-  if (!updatedAgency) {
-    res.status(404).json({ error: 'Agency not found' });
-    return;
-  }
-
-  res.json({ message: 'Agency profile updated', agency: updatedAgency });
+  res.json({ message: 'Team member updated', user: toPublicUser(updated) });
 });
 
-// Update Team Manager details (Name, Email, Role)
-agencyRouter.put('/managers/:managerId', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const agencyId = req.user!.agencyId;
-    const { managerId } = req.params;
-    const { name, email, role } = req.body;
-
-    if (!name || !email) {
-      res.status(400).json({ error: 'Name and email are required' });
-      return;
-    }
-
-    let updatedUser: User | null = null;
-    db.mutate(data => {
-      const idx = data.users.findIndex(u => u.id === managerId && u.agencyId === agencyId);
-      if (idx !== -1) {
-        data.users[idx].name = name.trim();
-        data.users[idx].email = email.toLowerCase().trim();
-        if (role) {
-          data.users[idx].role = role === 'owner' ? 'owner' : role === 'viewer' ? 'viewer' : 'manager';
-        }
-        data.users[idx].avatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
-        updatedUser = data.users[idx];
-      }
-    });
-
-    if (!updatedUser) {
-      res.status(404).json({ error: 'Manager not found' });
-      return;
-    }
-
-    res.json({ message: 'Manager updated successfully', user: updatedUser });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to update manager' });
-  }
-});
-
-// Add new Team Manager
-agencyRouter.post('/managers', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const agencyId = req.user!.agencyId;
-    const { name, email, password, role } = req.body;
-
-    if (!name || !email || !password) {
-      res.status(400).json({ error: 'Name, email, and password are required' });
-      return;
-    }
-
-    const existing = db.findUserByEmail(email);
-    if (existing) {
-      res.status(409).json({ error: 'A team member with this email already exists' });
-      return;
-    }
-
-    const passwordHash = await hashPassword(password);
-    const newUser: User = {
-      id: `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-      agencyId,
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      passwordHash,
-      role: role === 'owner' ? 'owner' : role === 'viewer' ? 'viewer' : 'manager',
-      avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
-      createdAt: new Date().toISOString()
-    };
-
-    db.mutate(data => {
-      data.users.push(newUser);
-    });
-
-    res.status(201).json({ message: 'Manager added successfully', user: newUser });
-  } catch (err: any) {
-    res.status(500).json({ error: 'Failed to add manager' });
-  }
-});
-
-// Delete Team Manager seat
-agencyRouter.delete('/managers/:managerId', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+agencyRouter.delete('/managers/:managerId', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const { managerId } = req.params;
+  if (req.params.managerId === req.user!.userId) throw new HttpError(400, 'You cannot remove your own account');
+  const target = db.getRaw().users.find(u => u.id === req.params.managerId && u.agencyId === agencyId);
+  assertCanManage(req.user, target);
 
-  if (managerId === req.user!.userId) {
-    res.status(400).json({ error: 'You cannot delete your own logged-in user seat' });
-    return;
-  }
-
-  db.mutate(data => {
-    data.users = data.users.filter(u => !(u.id === managerId && u.agencyId === agencyId));
+  await db.mutate(data => {
+    data.users = data.users.filter(u => u.id !== target!.id);
   });
-
-  res.json({ message: 'Manager seat deleted successfully' });
+  res.json({ message: 'Team member removed' });
 });
+
+// Permanently deletes the agency and everything in it. Owner only, and the
+// owner's password is required so a stolen session can't wipe the data.
+agencyRouter.delete('/', requireAuth, requireOwner, async (req: AuthenticatedRequest, res: Response) => {
+  const { currentPassword } = parse(req.body, { currentPassword: v.string({ max: 200 }) });
+  const me = db.findUserById(req.user!.userId)!;
+  if (!(await verifyPassword(currentPassword, me.passwordHash))) throw new HttpError(403, 'Password is incorrect');
+  const agencyId = req.user!.agencyId;
+  await db.mutate(data => {
+    const keep = <T extends { agencyId: string }>(list: T[]) => list.filter(x => x.agencyId !== agencyId);
+    data.agencies = data.agencies.filter(a => a.id !== agencyId);
+    data.users = keep(data.users);
+    data.creators = keep(data.creators);
+    data.deals = keep(data.deals);
+    data.dealNotes = keep(data.dealNotes);
+    data.deliverables = keep(data.deliverables);
+    data.reports = keep(data.reports);
+    data.pairingCodes = keep(data.pairingCodes);
+  });
+  res.json({ message: 'Workspace deleted' });
+});
+
+// Hands out the next invoice number for this agency, so numbers never repeat.
+agencyRouter.post('/invoice-number', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const n = await db.mutate(data => {
+    const a = data.agencies.find(x => x.id === req.user!.agencyId)!;
+    a.invoiceCounter = (a.invoiceCounter ?? 0) + 1;
+    return a.invoiceCounter;
+  });
+  res.status(201).json({ invoiceNo: `INV-${String(n).padStart(4, '0')}` });
+});
+
+// Returns the private calendar feed path. Owners can rotate the key to revoke
+// every feed link handed out so far.
+agencyRouter.get('/calendar-feed', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const agency = await db.mutate(data => {
+    const a = data.agencies.find(x => x.id === req.user!.agencyId)!;
+    if (!a.calendarKey) a.calendarKey = crypto.randomBytes(24).toString('base64url');
+    return a;
+  });
+  res.json({ path: `/api/calendar/feed.ics?key=${agency.calendarKey}` });
+});
+
+agencyRouter.post('/calendar-feed/rotate', requireAuth, requireOwner, async (req: AuthenticatedRequest, res: Response) => {
+  const agency = await db.mutate(data => {
+    const a = data.agencies.find(x => x.id === req.user!.agencyId)!;
+    a.calendarKey = crypto.randomBytes(24).toString('base64url');
+    return a;
+  });
+  res.json({ path: `/api/calendar/feed.ics?key=${agency.calendarKey}` });
+});
+
+export { addMember };

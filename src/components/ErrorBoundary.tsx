@@ -1,5 +1,4 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { resetWorkspaceData } from '../lib/store';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
 
 interface Props {
@@ -26,39 +25,24 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleReset = () => {
-    try {
-      resetWorkspaceData();
-      localStorage.clear();
-    } catch (e) {
-      console.warn('LocalStorage reset error:', e);
-    }
+    // Data lives on the server, so reloading is all a recovery needs.
     window.location.href = '/';
   };
 
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-900 text-white flex items-center justify-center p-6 font-sans">
-          <div className="max-w-md w-full bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
+        <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+          <div className="w-full max-w-sm space-y-4 text-center">
+            <AlertTriangle className="mx-auto h-8 w-8 text-warn" strokeWidth={1.75} />
             <div>
-              <h2 className="text-lg font-bold text-white">CreatorOps App Recovery</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                A browser storage or cache error occurred. Click below to recover fresh workspace settings.
-              </p>
+              <h2 className="display text-[24px] text-ink">This page hit an error</h2>
+              <p className="mt-1 text-[13.5px] text-ink-muted">Your data is saved on the server. Reloading usually fixes it.</p>
             </div>
-
-            <div className="pt-2">
-              <button
-                onClick={this.handleReset}
-                className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transition-colors"
-              >
-                <RefreshCw className="w-4 h-4" />
-                <span>Reset & Reload App</span>
-              </button>
-            </div>
+            <button onClick={this.handleReset} className="btn-primary h-9">
+              <RefreshCw className="h-4 w-4" />
+              Reload
+            </button>
           </div>
         </div>
       );

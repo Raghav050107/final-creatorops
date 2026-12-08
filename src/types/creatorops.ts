@@ -48,6 +48,7 @@ export interface Manager {
   email: string;
   avatarUrl: string;
   role: string;
+  accessRole?: 'owner' | 'manager' | 'viewer';
 }
 
 export interface Creator {
@@ -69,7 +70,26 @@ export interface Creator {
   youtubeLongVideoRate?: number;
   rateNotes: string;
   representationType?: CreatorRepresentationType;
+  billing?: CreatorBilling;
   createdAt: string;
+}
+
+export interface CreatorBilling {
+  legalName?: string;
+  address?: string;
+  pan?: string;
+  gstin?: string;
+  accountHolder?: string;
+  bankName?: string;
+  bankBranch?: string;
+  accountNo?: string;
+  ifsc?: string;
+}
+
+export interface AgencyBilling {
+  legalName?: string;
+  address?: string;
+  gstin?: string;
 }
 
 export interface ActivityLog {
@@ -176,6 +196,7 @@ export interface Report {
 export interface Agency {
   id: string;
   name: string;
+  billing?: AgencyBilling;
   managers: Manager[];
   creators: Creator[];
   deals: Deal[];

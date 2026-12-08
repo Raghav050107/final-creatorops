@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import type { Agency } from '../types/creatorops';
-import { X, Printer, Receipt, AlertCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import type { Agency, AgencyBilling, Creator, CreatorBilling } from '../types/creatorops';
+import { X, Printer, AlertCircle } from 'lucide-react';
 import { formatINR } from '../lib/format';
+import { api } from '../lib/api';
+import { PrintPortal, printNextFrame } from './PrintPortal';
 
 interface CreatorInvoiceModalProps {
   agency: Agency;
@@ -9,394 +11,392 @@ interface CreatorInvoiceModalProps {
   onClose: () => void;
   initialCreatorId?: string;
   initialDealId?: string;
+  canEdit: boolean;
+  onSaveCreatorBilling: (creator: Creator) => Promise<void>;
+  onSaveAgencyBilling: (billing: AgencyBilling) => Promise<void>;
+  onInvoicePrinted: (dealId: string, invoiceNo: string) => void;
 }
+
+type GstMode = 'none' | 'intra' | 'inter';
 
 function numberToWordsINR(num: number): string {
-  if (num <= 0) return 'Zero Rupees Only';
+  const rupees = Math.floor(num);
+  const paise = Math.round((num - rupees) * 100);
   const a = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
   const b = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
-
-  function inWords(n: number): string {
+  const words = (n: number): string => {
     if (n < 20) return a[n];
     if (n < 100) return b[Math.floor(n / 10)] + (n % 10 ? ' ' + a[n % 10] : '');
-    if (n < 1000) return a[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + inWords(n % 100) : '');
-    if (n < 100000) return inWords(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + inWords(n % 1000) : '');
-    if (n < 10000000) return inWords(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 ? ' ' + inWords(n % 100000) : '');
-    return inWords(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + inWords(n % 10000000) : '');
-  }
-
-  return inWords(Math.round(num)) + ' Rupees Only';
+    if (n < 1000) return a[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + words(n % 100) : '');
+    if (n < 100000) return words(Math.floor(n / 1000)) + ' Thousand' + (n % 1000 ? ' ' + words(n % 1000) : '');
+    if (n < 10000000) return words(Math.floor(n / 100000)) + ' Lakh' + (n % 100000 ? ' ' + words(n % 100000) : '');
+    return words(Math.floor(n / 10000000)) + ' Crore' + (n % 10000000 ? ' ' + words(n % 10000000) : '');
+  };
+  if (rupees <= 0 && paise <= 0) return 'Zero Rupees Only';
+  return `${rupees > 0 ? words(rupees) + ' Rupees' : ''}${paise > 0 ? `${rupees > 0 ? ' and ' : ''}${words(paise)} Paise` : ''} Only`;
 }
+
+const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// Same rules as the server, checked here so mistakes show next to the field.
+const CHECKS: Partial<Record<keyof CreatorBilling, [RegExp, string]>> = {
+  pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN looks like ABCDE1234F'],
+  gstin: [/^[0-9]{2}[A-Z0-9]{13}$/, 'GSTIN has 15 characters'],
+  ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC looks like HDFC0001234'],
+  accountNo: [/^[0-9]{6,20}$/, 'Account number is 6 to 20 digits'],
+};
+
+const clean = <T extends object>(o: T): T =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]).filter(([, v]) => v !== '' && v !== undefined)) as T;
 
 export const CreatorInvoiceModal: React.FC<CreatorInvoiceModalProps> = ({
   agency,
   isOpen,
   onClose,
   initialCreatorId,
-  initialDealId
+  initialDealId,
+  canEdit,
+  onSaveCreatorBilling,
+  onSaveAgencyBilling,
+  onInvoicePrinted,
 }) => {
-  const [selectedCreatorId, setSelectedCreatorId] = useState<string>(
-    initialCreatorId || agency.creators[0]?.id || ''
-  );
-  
-  const creatorDeals = agency.deals.filter(d => d.creatorIds.includes(selectedCreatorId));
+  const [creatorId, setCreatorId] = useState('');
+  const [dealId, setDealId] = useState('');
+  const [invoiceNo, setInvoiceNo] = useState('');
+  const [invoiceDate, setInvoiceDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [posts, setPosts] = useState(1);
+  const [gstMode, setGstMode] = useState<GstMode>('none');
+  const [billing, setBilling] = useState<CreatorBilling>({});
+  const [to, setTo] = useState<AgencyBilling>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const [selectedDealId, setSelectedDealId] = useState<string>(
-    initialDealId && creatorDeals.some(d => d.id === initialDealId)
-      ? initialDealId
-      : (creatorDeals[0]?.id || '')
-  );
-
-  const [invoiceNo, setInvoiceNo] = useState(`INV-${Date.now().toString().slice(-6)}`);
-  const [invoiceDate, setInvoiceDate] = useState(new Date().toISOString().split('T')[0]);
-  
-  // Banking & Tax Details State (Fully Editable)
-  const [pan, setPan] = useState('ABCDE1234F');
-  const [accountHolder, setAccountHolder] = useState('');
-  const [bankName, setBankName] = useState('HDFC Bank');
-  const [bankBranch, setBankBranch] = useState('New Delhi Branch');
-  const [accountNo, setAccountNo] = useState('50100234567890');
-  const [ifscCode, setIfscCode] = useState('HDFC0001234');
-  const [units, setUnits] = useState<number>(1);
-  const [sgst, setSgst] = useState<number>(0);
-  const [cgst, setCgst] = useState<number>(0);
-  const [igst, setIgst] = useState<number>(0);
-
+  // Reset the form each time the dialog opens.
   useEffect(() => {
-    if (initialCreatorId) {
-      setSelectedCreatorId(initialCreatorId);
-      const filtered = agency.deals.filter(d => d.creatorIds.includes(initialCreatorId));
-      if (filtered.length > 0) {
-        setSelectedDealId(initialDealId && filtered.some(d => d.id === initialDealId) ? initialDealId : filtered[0].id);
-      } else {
-        setSelectedDealId('');
-      }
-    }
-  }, [initialCreatorId, initialDealId, agency.deals]);
+    if (!isOpen) return;
+    const cid = initialCreatorId || agency.creators[0]?.id || '';
+    const deals = agency.deals.filter(d => d.creatorIds.includes(cid));
+    setCreatorId(cid);
+    setDealId(initialDealId && deals.some(d => d.id === initialDealId) ? initialDealId : deals[0]?.id || '');
+    setInvoiceNo('');
+    setInvoiceDate(new Date().toISOString().split('T')[0]);
+    setPosts(1);
+    setError('');
+    setTo({ legalName: agency.billing?.legalName || agency.name, address: agency.billing?.address || '', gstin: agency.billing?.gstin || '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialCreatorId, initialDealId]);
 
-  const creator = agency.creators.find(c => c.id === selectedCreatorId);
-  const deal = agency.deals.find(d => d.id === selectedDealId);
+  const creator = agency.creators.find(c => c.id === creatorId);
+  const creatorDeals = useMemo(() => agency.deals.filter(d => d.creatorIds.includes(creatorId)), [agency.deals, creatorId]);
+  const deal = creatorDeals.find(d => d.id === dealId);
 
+  // Load the creator's saved payout details when the creator changes.
   useEffect(() => {
-    if (creator) {
-      setAccountHolder(creator.name);
-    }
-  }, [creator]);
+    if (!isOpen || !creator) return;
+    setBilling({ legalName: creator.name, accountHolder: creator.name, ...creator.billing });
+    setGstMode(creator.billing?.gstin ? 'intra' : 'none');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, creatorId]);
 
   if (!isOpen) return null;
 
-  const grossDealValue = deal ? deal.value : 0;
-  const commissionPct = deal ? deal.commissionPct : 15;
-  const unseenCutPct = deal ? (deal.unseenHoursCutPct || 0) : 0;
-  const totalCutPct = commissionPct + unseenCutPct;
-  const agencyCutAmount = (grossDealValue * totalCutPct) / 100;
-  const netRate = grossDealValue - agencyCutAmount;
-  
-  const baseAmount = netRate * (units || 1);
-  const totalAmount = baseAmount + (sgst || 0) + (cgst || 0) + (igst || 0);
-  const amountInWords = numberToWordsINR(totalAmount);
+  // A deal with several creators is split evenly between them.
+  const shareCount = Math.max(1, deal?.creatorIds.length ?? 1);
+  const cutPct = deal ? deal.commissionPct + (deal.unseenHoursCutPct || 0) : 0;
+  const amount = deal ? round2(((deal.value * (100 - cutPct)) / 100) / shareCount) : 0;
+  const rate = round2(amount / Math.max(1, posts));
+  const half = round2(amount * 0.09);
+  const sgst = gstMode === 'intra' ? half : 0;
+  const cgst = gstMode === 'intra' ? half : 0;
+  const igst = gstMode === 'inter' ? round2(amount * 0.18) : 0;
+  const total = round2(amount + sgst + cgst + igst);
 
-  const handlePrint = () => {
-    window.print();
+  const fieldError = (key: keyof CreatorBilling) => {
+    const value = billing[key]?.trim();
+    const check = CHECKS[key];
+    return value && check && !check[0].test(value.toUpperCase().replace(key === 'accountNo' ? /\s/g : /$^/, '')) ? check[1] : '';
+  };
+  const errors = (Object.keys(CHECKS) as (keyof CreatorBilling)[]).map(fieldError).filter(Boolean);
+
+  const set = (key: keyof CreatorBilling) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setBilling(b => ({ ...b, [key]: e.target.value }));
+
+  const handlePrint = async () => {
+    if (!creator || !deal) return;
+    setError('');
+    if (errors.length) {
+      setError(errors[0]);
+      return;
+    }
+    const missing = [!billing.pan && 'PAN', !billing.accountNo && 'account number', !billing.ifsc && 'IFSC'].filter(Boolean);
+    if (missing.length && !window.confirm(`The invoice has no ${missing.join(', ')}. Print anyway?`)) return;
+
+    setBusy(true);
+    try {
+      let number = invoiceNo.trim();
+      if (canEdit) {
+        // Save details so the next invoice for this creator is pre-filled, on any device.
+        const nextBilling = clean({
+          ...billing,
+          pan: billing.pan?.toUpperCase(),
+          gstin: billing.gstin?.toUpperCase(),
+          ifsc: billing.ifsc?.toUpperCase(),
+          accountNo: billing.accountNo?.replace(/\s/g, ''),
+        });
+        if (JSON.stringify(nextBilling) !== JSON.stringify(clean(creator.billing ?? {}))) {
+          await onSaveCreatorBilling({ ...creator, billing: nextBilling });
+        }
+        const nextTo = clean({ ...to, gstin: to.gstin?.toUpperCase() });
+        if (JSON.stringify(nextTo) !== JSON.stringify(clean(agency.billing ?? {}))) await onSaveAgencyBilling(nextTo);
+        if (!number) {
+          number = (await api.nextInvoiceNumber()).invoiceNo;
+          setInvoiceNo(number);
+        }
+      }
+      if (!number) {
+        setError('Enter an invoice number.');
+        return;
+      }
+      await printNextFrame();
+      onInvoicePrinted(deal.id, number);
+    } catch (err: any) {
+      setError(err?.message || 'Could not prepare the invoice.');
+    } finally {
+      setBusy(false);
+    }
   };
 
+  const sheet = creator && deal && (
+    <InvoiceSheet
+      creatorName={creator.name}
+      billing={billing}
+      to={to}
+      invoiceNo={invoiceNo || (canEdit ? 'Assigned when printed' : '')}
+      invoiceDate={invoiceDate}
+      brandName={deal.brandName}
+      posts={posts}
+      rate={rate}
+      amount={amount}
+      sgst={sgst}
+      cgst={cgst}
+      igst={igst}
+      total={total}
+    />
+  );
+
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-3xl w-full overflow-hidden my-auto flex flex-col">
-        {/* Modal Controls Bar */}
-        <div className="p-4 border-b border-border flex items-center justify-between bg-slate-50 print:hidden">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-accent-deep/40 p-4 backdrop-blur-[2px] sm:items-center">
+      <div role="dialog" aria-modal="true" aria-labelledby="invoice-title" className="my-auto flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-modal">
+        <div className="flex items-center justify-between gap-3 border-b border-border px-6 pb-4 pt-5">
+          <h3 id="invoice-title" className="display text-[22px] leading-tight text-ink">
+            Invoice{creator ? ` from ${creator.name}` : ''}
+          </h3>
           <div className="flex items-center gap-2">
-            <Receipt className="w-5 h-5 text-accent" />
-            <h3 className="text-sm font-bold text-ink">
-              Official Tax Invoice — <span className="text-accent">{creator?.name}</span>
-            </h3>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handlePrint}
-              disabled={!deal}
-              className="py-1.5 px-3.5 bg-accent hover:bg-accent-hover disabled:bg-slate-300 text-white text-xs font-bold rounded-lg shadow-subtle flex items-center gap-1.5 transition-colors"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print / Save as PDF</span>
+            <button onClick={handlePrint} disabled={!deal || busy} className="btn-primary h-9">
+              <Printer className="h-4 w-4" />
+              {busy ? 'Preparing…' : 'Print or save PDF'}
             </button>
-            <button onClick={onClose} className="p-1 text-slate-400 hover:text-ink rounded-lg">
-              <X className="w-5 h-5" />
+            <button onClick={onClose} className="icon-btn" aria-label="Close">
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* Selection & Details Form Bar */}
-        <div className="p-4 bg-bg border-b border-border space-y-3 text-xs print:hidden">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">
-                Select Campaign Deal
-              </label>
+        <div className="space-y-5 border-b border-border bg-bg px-6 py-5">
+          {error && (
+            <p role="alert" className="flex items-center gap-2 rounded-md border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {error}
+            </p>
+          )}
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Labeled label="Creator">
+              <select value={creatorId} onChange={e => { setCreatorId(e.target.value); const d = agency.deals.find(x => x.creatorIds.includes(e.target.value)); setDealId(d?.id || ''); }} className="field">
+                {agency.creators.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </Labeled>
+            <Labeled label="Deal">
               {creatorDeals.length === 0 ? (
-                <p className="text-xs text-warn font-semibold py-1 flex items-center gap-1">
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  <span>No active deal assigned</span>
-                </p>
+                <p className="py-2 text-[13px] text-warn">No deals for this creator yet</p>
               ) : (
-                <select
-                  value={selectedDealId}
-                  onChange={(e) => setSelectedDealId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 bg-white border border-border rounded-lg text-xs font-semibold text-ink focus:outline-none focus:border-accent"
-                >
-                  {creatorDeals.map(d => (
-                    <option key={d.id} value={d.id}>
-                      {d.brandName} ({formatINR(d.value)})
-                    </option>
-                  ))}
+                <select value={dealId} onChange={e => setDealId(e.target.value)} className="field">
+                  {creatorDeals.map(d => <option key={d.id} value={d.id}>{d.brandName} ({formatINR(d.value)})</option>)}
                 </select>
               )}
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">Invoice Number</label>
-              <input
-                type="text"
-                value={invoiceNo}
-                onChange={(e) => setInvoiceNo(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-border rounded-lg text-xs font-semibold text-ink focus:outline-none focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-ink-muted mb-1">Invoice Date</label>
-              <input
-                type="date"
-                value={invoiceDate}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-                className="w-full px-2.5 py-1.5 bg-white border border-border rounded-lg text-xs font-semibold text-ink focus:outline-none focus:border-accent"
-              />
-            </div>
+            </Labeled>
+            <Labeled label="Invoice number">
+              <input value={invoiceNo} onChange={e => setInvoiceNo(e.target.value)} placeholder={canEdit ? 'Next number' : ''} className="field" />
+            </Labeled>
+            <Labeled label="Invoice date">
+              <input type="date" value={invoiceDate} onChange={e => setInvoiceDate(e.target.value)} className="field" />
+            </Labeled>
+            <Labeled label="Posts">
+              <input type="number" min={1} max={100} value={posts} onChange={e => setPosts(Math.min(100, Math.max(1, Number(e.target.value) || 1)))} className="field" />
+            </Labeled>
+            <Labeled label="GST">
+              <select value={gstMode} onChange={e => setGstMode(e.target.value as GstMode)} className="field">
+                <option value="none">No GST</option>
+                <option value="intra">CGST 9% + SGST 9%</option>
+                <option value="inter">IGST 18%</option>
+              </select>
+            </Labeled>
+            <Labeled label="Amount" className="sm:col-span-2">
+              <p className="py-2 text-[13px] text-ink-muted">
+                {deal ? `${formatINR(deal.value)} less ${cutPct}% agency cut${shareCount > 1 ? `, split ${shareCount} ways` : ''} = ${formatINR(amount)}` : '—'}
+              </p>
+            </Labeled>
           </div>
 
-          <div className="grid grid-cols-3 sm:grid-cols-9 gap-2 pt-1 border-t border-border/60">
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">PAN</label>
-              <input
-                type="text"
-                value={pan}
-                onChange={(e) => setPan(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">Bank Name</label>
-              <input
-                type="text"
-                value={bankName}
-                onChange={(e) => setBankName(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">Bank Branch</label>
-              <input
-                type="text"
-                value={bankBranch}
-                onChange={(e) => setBankBranch(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">Account No</label>
-              <input
-                type="text"
-                value={accountNo}
-                onChange={(e) => setAccountNo(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">IFSC Code</label>
-              <input
-                type="text"
-                value={ifscCode}
-                onChange={(e) => setIfscCode(e.target.value)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">Posts</label>
-              <input
-                type="number"
-                min="1"
-                value={units}
-                onChange={(e) => setUnits(Number(e.target.value) || 1)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">SGST (Rs)</label>
-              <input
-                type="number"
-                value={sgst}
-                onChange={(e) => setSgst(Number(e.target.value) || 0)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">CGST (Rs)</label>
-              <input
-                type="number"
-                value={cgst}
-                onChange={(e) => setCgst(Number(e.target.value) || 0)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-ink-muted mb-0.5">IGST (Rs)</label>
-              <input
-                type="number"
-                value={igst}
-                onChange={(e) => setIgst(Number(e.target.value) || 0)}
-                className="w-full px-2 py-1 bg-white border border-border rounded text-[11px]"
-              />
-            </div>
-          </div>
+          <fieldset className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-2 lg:grid-cols-3">
+            <legend className="mb-2 text-[13px] font-medium text-ink">Creator's details <span className="font-normal text-ink-muted">(saved for next time)</span></legend>
+            <Labeled label="Name on invoice"><input value={billing.legalName ?? ''} onChange={set('legalName')} className="field" /></Labeled>
+            <Labeled label="PAN" hint={fieldError('pan')}><input value={billing.pan ?? ''} onChange={set('pan')} autoCapitalize="characters" className="field uppercase" /></Labeled>
+            <Labeled label="GSTIN (optional)" hint={fieldError('gstin')}><input value={billing.gstin ?? ''} onChange={set('gstin')} autoCapitalize="characters" className="field uppercase" /></Labeled>
+            <Labeled label="Address" className="sm:col-span-2 lg:col-span-3"><textarea rows={2} value={billing.address ?? ''} onChange={set('address')} className="field resize-y" /></Labeled>
+            <Labeled label="Account holder"><input value={billing.accountHolder ?? ''} onChange={set('accountHolder')} className="field" /></Labeled>
+            <Labeled label="Account number" hint={fieldError('accountNo')}><input value={billing.accountNo ?? ''} onChange={set('accountNo')} inputMode="numeric" className="field" /></Labeled>
+            <Labeled label="IFSC" hint={fieldError('ifsc')}><input value={billing.ifsc ?? ''} onChange={set('ifsc')} autoCapitalize="characters" className="field uppercase" /></Labeled>
+            <Labeled label="Bank"><input value={billing.bankName ?? ''} onChange={set('bankName')} className="field" /></Labeled>
+            <Labeled label="Branch"><input value={billing.bankBranch ?? ''} onChange={set('bankBranch')} className="field" /></Labeled>
+          </fieldset>
+
+          <fieldset className="grid grid-cols-1 gap-3 border-t border-border pt-4 sm:grid-cols-3">
+            <legend className="mb-2 text-[13px] font-medium text-ink">Billed to <span className="font-normal text-ink-muted">(your agency, saved for every invoice)</span></legend>
+            <Labeled label="Legal name"><input value={to.legalName ?? ''} onChange={e => setTo(t => ({ ...t, legalName: e.target.value }))} className="field" /></Labeled>
+            <Labeled label="GSTIN"><input value={to.gstin ?? ''} onChange={e => setTo(t => ({ ...t, gstin: e.target.value }))} className="field uppercase" /></Labeled>
+            <Labeled label="Address" className="sm:col-span-3"><textarea rows={3} value={to.address ?? ''} onChange={e => setTo(t => ({ ...t, address: e.target.value }))} className="field resize-y" /></Labeled>
+          </fieldset>
         </div>
 
-        {/* PRINTABLE INVOICE SHEET (MATCHING EXACT PDF FORMAT) */}
-        {creatorDeals.length === 0 ? (
-          <div className="p-12 text-center text-slate-400 text-xs space-y-2">
-            <AlertCircle className="w-8 h-8 text-warn mx-auto" />
-            <p className="font-bold text-slate-700 text-sm">{creator?.name} has no assigned brand deals yet.</p>
-            <p className="text-slate-500">Assign {creator?.name} to a brand sponsorship deal in the Kanban board to generate an invoice.</p>
+        {/* On-screen preview */}
+        {sheet ? (
+          <div className="overflow-x-auto bg-white">
+            <div className="min-w-[640px]">{sheet}</div>
           </div>
         ) : (
-          <div className="p-10 bg-white text-black space-y-6 font-serif id-printable-invoice select-text">
-            
-            {/* Centered Underlined Title */}
-            <div className="text-center">
-              <h1 className="text-2xl font-extrabold underline tracking-wide text-black">
-                Invoice
-              </h1>
-            </div>
-
-            {/* Header Information (Matching PDF Left Alignment & Exact Text) */}
-            <div className="text-sm leading-relaxed space-y-0.5 font-sans">
-              <p><strong className="font-bold">NAME:</strong> {creator?.name || 'Creator Name'}</p>
-              <p><strong className="font-bold">Address:</strong> {creator?.handles?.youtube ? `Channel: ${creator.handles.youtube}` : 'New Delhi, India'}</p>
-              <p><strong className="font-bold">Invoice Number:</strong> {invoiceNo}</p>
-              <p><strong className="font-bold">Invoice Date:</strong> {invoiceDate}</p>
-              <p className="mt-2"><strong className="font-bold">To :</strong></p>
-              <p className="font-bold uppercase tracking-wider text-base text-black">UNSEEN HOURS</p>
-              <p>Shop No. 5, First Floor</p>
-              <p>NA-248, Old No NA-52, Vishnu Garden</p>
-              <p>New Delhi Delhi 110018</p>
-              <p>India</p>
-              <p><strong className="font-bold">GSTIN-</strong> 07AAIFU9605R1ZA</p>
-            </div>
-
-            {/* Sub Title */}
-            <div className="text-center pt-2 pb-1 font-sans">
-              <h2 className="text-sm font-bold uppercase tracking-wider">
-                INVOICE FOR SERVICES PROVIDED
-              </h2>
-            </div>
-
-            {/* Main Table Matching PDF Exact Format & Border */}
-            <div className="font-sans">
-              <table className="w-full border-2 border-black text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b-2 border-black font-bold text-black text-center">
-                    <th className="p-3 border-r-2 border-black w-14">S.<br />No.</th>
-                    <th className="p-3 border-r-2 border-black text-center">Service Description</th>
-                    <th className="p-3 border-r-2 border-black w-24 text-center">Units/<br />Posts<br />(Nos.)</th>
-                    <th className="p-3 border-r-2 border-black w-28 text-center">Rate<br />(Rs.)</th>
-                    <th className="p-3 w-32 text-center">Amount<br />(Rs.)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {/* Line Item Row */}
-                  <tr className="border-b-2 border-black min-h-[140px] align-top">
-                    <td className="p-3 border-r-2 border-black text-center font-bold">1</td>
-                    <td className="p-3 border-r-2 border-black">
-                      <p className="font-bold text-sm text-black">
-                        Influencer Marketing Services for {deal?.brandName} Campaign
-                      </p>
-                      <p className="text-xs text-slate-700 mt-1">
-                        Creator Content Creation & Post Promotion ({creator?.name})
-                      </p>
-                    </td>
-                    <td className="p-3 border-r-2 border-black text-center font-bold">{units}</td>
-                    <td className="p-3 border-r-2 border-black text-right font-mono font-bold">
-                      {netRate.toLocaleString('en-IN')}
-                    </td>
-                    <td className="p-3 text-right font-mono font-bold">
-                      {baseAmount.toLocaleString('en-IN')}
-                    </td>
-                  </tr>
-
-                  {/* SGST Row */}
-                  <tr className="border-b border-black font-sans">
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black font-bold text-right pr-4">SGST</td>
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black text-center">{sgst}</td>
-                    <td className="p-2 text-right font-mono">{sgst > 0 ? sgst.toLocaleString('en-IN') : '0'}</td>
-                  </tr>
-
-                  {/* CGST Row */}
-                  <tr className="border-b border-black font-sans">
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black font-bold text-right pr-4">CGST</td>
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black text-center">{cgst}</td>
-                    <td className="p-2 text-right font-mono">{cgst > 0 ? cgst.toLocaleString('en-IN') : '0'}</td>
-                  </tr>
-
-                  {/* IGST Row */}
-                  <tr className="border-b-2 border-black font-sans">
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black font-bold text-right pr-4">IGST</td>
-                    <td className="p-2 border-r-2 border-black"></td>
-                    <td className="p-2 border-r-2 border-black text-center">{igst}</td>
-                    <td className="p-2 text-right font-mono">{igst > 0 ? igst.toLocaleString('en-IN') : '0'}</td>
-                  </tr>
-
-                  {/* Total & Amount in Words Row */}
-                  <tr className="font-bold text-xs bg-slate-50">
-                    <td className="p-3 border-r-2 border-black" colSpan={3}>
-                      <span className="font-bold uppercase block text-[10px] text-slate-600">Amount (in words)</span>
-                      <span className="font-bold text-black text-xs">{amountInWords}</span>
-                    </td>
-                    <td className="p-3 border-r-2 border-black text-center text-sm font-bold">
-                      Total
-                    </td>
-                    <td className="p-3 text-right font-mono text-sm font-black text-black">
-                      Rs {totalAmount.toLocaleString('en-IN')}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            {/* Service Provider & Banking Details Footer (Matching PDF Exact Layout) */}
-            <div className="space-y-4 pt-4 text-xs leading-relaxed font-sans border-t border-slate-300">
-              <div>
-                <p className="font-bold text-sm underline">Service Provider Details:</p>
-                <p><strong className="font-bold">PAN:</strong> {pan}</p>
-              </div>
-
-              <div>
-                <p className="font-bold text-sm underline">Banking Details</p>
-                <p><strong className="font-bold">Account Holder Name:</strong> {accountHolder || creator?.name}</p>
-                <p><strong className="font-bold">Bank Name :</strong> {bankName}</p>
-                <p><strong className="font-bold">Bank Branch :</strong> {bankBranch}</p>
-                <p><strong className="font-bold">Account No.:</strong> {accountNo}</p>
-                <p><strong className="font-bold">IFSC Code:</strong> {ifscCode}</p>
-                <p className="pt-3"><strong className="font-bold">Signature:</strong></p>
-                <p className="pt-2"><strong className="font-bold">To</strong></p>
-              </div>
-            </div>
-
+          <div className="space-y-2 p-12 text-center text-[13px] text-ink-muted">
+            <AlertCircle className="mx-auto h-8 w-8 text-warn" />
+            <p className="text-[14px] font-medium text-ink">{creator?.name ?? 'This creator'} has no deals yet.</p>
+            <p>Add them to a deal on the Deals board to make an invoice.</p>
           </div>
         )}
+      </div>
+
+      {/* What actually prints: a copy outside the modal */}
+      {sheet && <PrintPortal>{sheet}</PrintPortal>}
+    </div>
+  );
+};
+
+const Labeled: React.FC<{ label: string; hint?: string; className?: string; children: React.ReactNode }> = ({ label, hint, className = '', children }) => (
+  <label className={`block ${className}`}>
+    <span className="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
+    {children}
+    {hint && <span className="mt-1 block text-[12px] text-warn">{hint}</span>}
+  </label>
+);
+
+interface SheetProps {
+  creatorName: string;
+  billing: CreatorBilling;
+  to: AgencyBilling;
+  invoiceNo: string;
+  invoiceDate: string;
+  brandName: string;
+  posts: number;
+  rate: number;
+  amount: number;
+  sgst: number;
+  cgst: number;
+  igst: number;
+  total: number;
+}
+
+const cell = 'border border-black px-3 py-2';
+
+const InvoiceSheet: React.FC<SheetProps> = ({ creatorName, billing, to, invoiceNo, invoiceDate, brandName, posts, rate, amount, sgst, cgst, igst, total }) => {
+  const date = invoiceDate ? new Date(`${invoiceDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  const taxRows: [string, number][] = [];
+  if (cgst) taxRows.push(['CGST @ 9%', cgst]);
+  if (sgst) taxRows.push(['SGST @ 9%', sgst]);
+  if (igst) taxRows.push(['IGST @ 18%', igst]);
+
+  return (
+    <div className="mx-auto max-w-[760px] space-y-6 bg-white p-10 font-sans text-[13px] leading-relaxed text-black">
+      <h1 className="text-center text-[22px] font-bold tracking-wide">{taxRows.length ? 'Tax Invoice' : 'Invoice'}</h1>
+
+      <div className="grid grid-cols-2 gap-8">
+        <div>
+          <p className="font-bold">{billing.legalName || creatorName}</p>
+          {billing.address && <p className="whitespace-pre-line">{billing.address}</p>}
+          {billing.pan && <p>PAN: {billing.pan.toUpperCase()}</p>}
+          {billing.gstin && <p>GSTIN: {billing.gstin.toUpperCase()}</p>}
+        </div>
+        <div className="text-right">
+          <p><span className="font-bold">Invoice no.:</span> {invoiceNo}</p>
+          <p><span className="font-bold">Date:</span> {date}</p>
+        </div>
+      </div>
+
+      <div>
+        <p className="font-bold">Bill to</p>
+        <p className="font-bold">{to.legalName}</p>
+        {to.address && <p className="whitespace-pre-line">{to.address}</p>}
+        {to.gstin && <p>GSTIN: {to.gstin.toUpperCase()}</p>}
+      </div>
+
+      <table className="w-full border-collapse text-[12.5px]">
+        <thead>
+          <tr className="font-bold">
+            <th className={`${cell} w-12 text-center`}>S. no.</th>
+            <th className={`${cell} text-left`}>Description</th>
+            <th className={`${cell} w-20 text-center`}>Posts</th>
+            <th className={`${cell} w-32 text-right`}>Rate (₹)</th>
+            <th className={`${cell} w-32 text-right`}>Amount (₹)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="align-top">
+            <td className={`${cell} text-center`}>1</td>
+            <td className={cell}>
+              <p className="font-bold">Influencer marketing services for the {brandName} campaign</p>
+              <p>Content creation and promotion by {creatorName}</p>
+            </td>
+            <td className={`${cell} text-center`}>{posts}</td>
+            <td className={`${cell} text-right tabular-nums`}>{money(rate)}</td>
+            <td className={`${cell} text-right tabular-nums`}>{money(amount)}</td>
+          </tr>
+          {taxRows.map(([label, value]) => (
+            <tr key={label}>
+              <td className={cell} colSpan={4}><span className="block text-right">{label}</span></td>
+              <td className={`${cell} text-right tabular-nums`}>{money(value)}</td>
+            </tr>
+          ))}
+          <tr className="font-bold">
+            <td className={cell} colSpan={3}>
+              <span className="block text-[11px] font-normal">Amount in words</span>
+              {numberToWordsINR(total)}
+            </td>
+            <td className={`${cell} text-right`}>Total</td>
+            <td className={`${cell} text-right tabular-nums`}>₹ {money(total)}</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div className="grid grid-cols-2 gap-8 pt-2">
+        <div>
+          <p className="font-bold">Bank details</p>
+          <p>Account holder: {billing.accountHolder || creatorName}</p>
+          {billing.bankName && <p>Bank: {billing.bankName}{billing.bankBranch ? `, ${billing.bankBranch}` : ''}</p>}
+          <p>Account no.: {billing.accountNo || '—'}</p>
+          <p>IFSC: {billing.ifsc?.toUpperCase() || '—'}</p>
+        </div>
+        <div className="flex flex-col items-end justify-end">
+          <div className="h-14" />
+          <p className="border-t border-black pt-1">Signature</p>
+        </div>
       </div>
     </div>
   );

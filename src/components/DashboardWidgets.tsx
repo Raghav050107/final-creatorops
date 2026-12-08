@@ -1,17 +1,9 @@
 import React from 'react';
 import type { Agency, Deliverable, Deal, Creator, DeliverableStatus } from '../types/creatorops';
-import { 
-  AlertCircle, 
-  CheckCircle2, 
-  Clock, 
-  IndianRupee, 
-  Sparkles, 
-  ArrowUpRight,
-  RefreshCw,
-  Trash2
-} from 'lucide-react';
+import { RefreshCw, Trash2 } from 'lucide-react';
 import { fetchYouTubeMetrics } from '../lib/youtube';
 import { formatINR } from '../lib/format';
+import { STAGES, STAGE_TONE } from './KanbanBoard';
 
 interface DashboardWidgetsProps {
   agency: Agency;
@@ -23,40 +15,50 @@ interface DashboardWidgetsProps {
   setActiveTab: (tab: any) => void;
 }
 
+const STATUSES: DeliverableStatus[] = ['Not started', 'Draft', 'Submitted', 'Approved', 'Live'];
+
+const dayParts = (iso: string) => {
+  const d = new Date(iso + 'T00:00:00');
+  return {
+    day: d.getDate(),
+    month: d.toLocaleDateString('en-IN', { month: 'short' }),
+  };
+};
+
+const daysBetween = (fromISO: string, toISO: string) =>
+  Math.round((new Date(toISO + 'T00:00:00').getTime() - new Date(fromISO + 'T00:00:00').getTime()) / 86400000);
+
+const cutOf = (d: Deal) => (d.value * (d.commissionPct + (d.unseenHoursCutPct || 0))) / 100;
+
 export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
   agency,
   onUpdateDeliverableStatus,
   onUpdateDeliverableMetrics,
   onDeleteDeliverable,
   openAddDealModal,
-  openAddCreatorModal,
-  setActiveTab
+  setActiveTab,
 }) => {
   const [loadingFetchId, setLoadingFetchId] = React.useState<string | null>(null);
 
-  const activeDeals = agency.deals.filter(d => d.stage !== 'Paid');
-  const totalPipelineValue = agency.deals.reduce((sum, d) => sum + d.value, 0);
-  const totalClosedValue = agency.deals.filter(d => d.stage === 'Paid').reduce((sum, d) => sum + d.value, 0);
-  
   const todayStr = new Date().toISOString().split('T')[0];
+  const liveDate = (d: Deliverable) => d.targetLiveDate || d.dueDate;
 
-  const overdueDeliverables = agency.deliverables.filter(
-    d => d.status !== 'Live' && (d.targetLiveDate || d.dueDate) < todayStr
-  ).sort((a, b) => (a.targetLiveDate || a.dueDate).localeCompare(b.targetLiveDate || b.dueDate));
+  const openDeals = agency.deals.filter((d) => d.stage !== 'Paid');
+  const paidDeals = agency.deals.filter((d) => d.stage === 'Paid');
+  const pipelineValue = openDeals.reduce((s, d) => s + d.value, 0);
+  const paidValue = paidDeals.reduce((s, d) => s + d.value, 0);
+  const cutEarned = paidDeals.reduce((s, d) => s + cutOf(d), 0);
 
-  const dueSoonDeliverables = agency.deliverables.filter(
-    d => d.status !== 'Live' && (d.targetLiveDate || d.dueDate) >= todayStr
-  ).sort((a, b) => (a.targetLiveDate || a.dueDate).localeCompare(b.targetLiveDate || b.dueDate));
+  const overdue = agency.deliverables
+    .filter((d) => d.status !== 'Live' && liveDate(d) < todayStr)
+    .sort((a, b) => liveDate(a).localeCompare(liveDate(b)));
 
-  const getCreator = (creatorId?: string): Creator | undefined => {
-    if (!creatorId) return undefined;
-    return agency.creators.find(c => c.id === creatorId);
-  };
+  const upcoming = agency.deliverables
+    .filter((d) => d.status !== 'Live' && liveDate(d) >= todayStr)
+    .sort((a, b) => liveDate(a).localeCompare(liveDate(b)));
 
-  const getDeal = (dealId?: string): Deal | undefined => {
-    if (!dealId) return undefined;
-    return agency.deals.find(d => d.id === dealId);
-  };
+  const getCreator = (id?: string): Creator | undefined => agency.creators.find((c) => c.id === id);
+  const getDeal = (id?: string): Deal | undefined => agency.deals.find((d) => d.id === id);
 
   const handleQuickYouTubeSync = async (deliv: Deliverable) => {
     if (!deliv.liveUrl) return;
@@ -64,271 +66,223 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
     try {
       const metrics = await fetchYouTubeMetrics(deliv.liveUrl);
       onUpdateDeliverableMetrics(deliv.id, metrics.views, metrics.likes, metrics.comments);
-    } catch (e) {
-      alert('Could not auto-fetch metrics. Make sure it is a valid YouTube URL.');
+    } catch {
+      alert('Views could not be fetched. Check that the live link is a YouTube video URL.');
     } finally {
       setLoadingFetchId(null);
     }
   };
 
+  const stageTotals = STAGES.map((stage) => {
+    const list = agency.deals.filter((d) => d.stage === stage);
+    return { stage, count: list.length, value: list.reduce((s, d) => s + d.value, 0) };
+  });
+  const allValue = stageTotals.reduce((s, x) => s + x.value, 0);
+
+  const renderRow = (deliv: Deliverable, isLate: boolean) => {
+    const creator = getCreator(deliv.creatorId);
+    const deal = getDeal(deliv.dealId);
+    const date = dayParts(liveDate(deliv));
+    const lateBy = isLate ? daysBetween(liveDate(deliv), todayStr) : 0;
+
+    return (
+      <li key={deliv.id} className="group flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
+        <div className="w-11 shrink-0 text-center">
+          <div className={`figure text-[22px] leading-none ${isLate ? 'text-warn' : 'text-ink'}`}>{date.day}</div>
+          <div className="mt-1 text-[11.5px] text-ink-muted">{date.month}</div>
+        </div>
+
+        <img src={creator?.photoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-medium text-ink">{deliv.title}</p>
+          <p className="truncate text-[12.5px] text-ink-muted">
+            {creator?.name || 'Unassigned'} for {deal?.brandName || 'organic'}, {deliv.platform}
+            {isLate && <span className="text-warn">, {lateBy} day{lateBy === 1 ? '' : 's'} late</span>}
+          </p>
+        </div>
+
+        <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-auto">
+          {deliv.platform === 'YouTube' && deliv.liveUrl && (
+            <button
+              onClick={() => handleQuickYouTubeSync(deliv)}
+              disabled={loadingFetchId === deliv.id}
+              className="icon-btn"
+              title="Fetch YouTube views"
+              aria-label="Fetch YouTube views"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingFetchId === deliv.id ? 'animate-spin' : ''}`} />
+            </button>
+          )}
+          <select
+            value={deliv.status}
+            onChange={(e) => onUpdateDeliverableStatus(deliv.id, e.target.value as DeliverableStatus)}
+            aria-label={`Status of ${deliv.title}`}
+            className="field h-8 w-[130px] py-0 pr-7 text-[12.5px]"
+          >
+            {STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+          {onDeleteDeliverable && (
+            <button
+              onClick={() => {
+                if (confirm(`Delete "${deliv.title}"?`)) onDeleteDeliverable(deliv.id);
+              }}
+              className="icon-btn opacity-0 hover:bg-warn-bg hover:text-warn focus:opacity-100 group-hover:opacity-100"
+              title="Delete deliverable"
+              aria-label={`Delete ${deliv.title}`}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Metrics Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex items-center justify-between">
-          <div>
-            <p className="text-xs text-ink-muted font-medium">Active Brand Deals</p>
-            <h3 className="text-2xl font-bold text-ink mt-1 tabular-nums">{activeDeals.length}</h3>
-            <p className="text-[11px] text-slate-400 mt-1">{formatINR(totalPipelineValue)} in pipeline</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-indigo-50 text-accent flex items-center justify-center font-bold">
-            <IndianRupee className="w-5 h-5" />
-          </div>
+    <div className="mx-auto max-w-[1180px] space-y-8">
+      {/* Figures */}
+      <section className="panel grid grid-cols-2 lg:grid-cols-4">
+        <Figure label="Open pipeline" value={formatINR(pipelineValue)} note={`${openDeals.length} deals not yet paid`} />
+        <Figure label="Paid to date" value={formatINR(paidValue)} note={`${paidDeals.length} deals closed`} />
+        <Figure label="Agency cut earned" value={formatINR(cutEarned)} note="From paid deals" />
+        <Figure
+          label="Overdue deliverables"
+          value={String(overdue.length)}
+          note={overdue.length ? 'Past their target live date' : 'Nothing is late'}
+          tone={overdue.length ? 'warn' : undefined}
+        />
+      </section>
+
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="space-y-8">
+          {overdue.length > 0 && (
+            <section className="panel overflow-hidden border-warn-border/70">
+              <SectionHead title="Late" count={overdue.length} tone="warn" />
+              <ul className="divide-y divide-border">{overdue.map((d) => renderRow(d, true))}</ul>
+            </section>
+          )}
+
+          <section className="panel overflow-hidden">
+            <SectionHead
+              title="Going live next"
+              count={upcoming.length}
+              action={
+                <button onClick={() => setActiveTab('calendar')} className="text-[13px] text-accent hover:underline">
+                  Open calendar
+                </button>
+              }
+            />
+            {upcoming.length === 0 ? (
+              <p className="px-5 pb-8 pt-2 text-[13.5px] text-ink-muted">
+                Nothing is scheduled. Add a deliverable from a deal on the Deals board.
+              </p>
+            ) : (
+              <ul className="divide-y divide-border">{upcoming.slice(0, 6).map((d) => renderRow(d, false))}</ul>
+            )}
+          </section>
         </div>
 
-        <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex items-center justify-between">
-          <div>
-            <p className="text-xs text-ink-muted font-medium">Overdue Deliverables</p>
-            <h3 className="text-2xl font-bold text-warn mt-1 tabular-nums">{overdueDeliverables.length}</h3>
-            <p className="text-[11px] text-warn-border mt-1">Requires immediate action</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-warn-bg text-warn flex items-center justify-center font-bold">
-            <AlertCircle className="w-5 h-5" />
-          </div>
-        </div>
+        <div className="space-y-8">
+          <section className="panel p-5">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-[14px] font-medium text-ink">Pipeline by stage</h2>
+              <button onClick={() => setActiveTab('deals')} className="text-[13px] text-accent hover:underline">
+                Board
+              </button>
+            </div>
 
-        <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex items-center justify-between">
-          <div>
-            <p className="text-xs text-ink-muted font-medium">Paid & Closed Volume</p>
-            <h3 className="text-2xl font-bold text-emerald-600 mt-1 tabular-nums">{formatINR(totalClosedValue)}</h3>
-            <p className="text-[11px] text-emerald-600 mt-1">Agency commission logged</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-
-        <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex items-center justify-between">
-          <div>
-            <p className="text-xs text-ink-muted font-medium">Active Roster</p>
-            <h3 className="text-2xl font-bold text-ink mt-1 tabular-nums">{agency.creators.length} Creators</h3>
-            <p className="text-[11px] text-slate-400 mt-1">Multi-platform channels</p>
-          </div>
-          <div className="w-10 h-10 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-            <Sparkles className="w-5 h-5" />
-          </div>
-        </div>
-      </div>
-
-      {/* Main Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-surface rounded-xl border border-border shadow-card overflow-hidden">
-            <div className="p-4 border-b border-border flex items-center justify-between bg-slate-50/50">
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-warn" />
-                <h3 className="text-sm font-bold text-ink">Urgent Deliverables & Live Schedule Tracker</h3>
+            {allValue === 0 ? (
+              <div className="mt-4">
+                <p className="text-[13.5px] text-ink-muted">No deals yet.</p>
+                <button onClick={openAddDealModal} className="btn-secondary mt-3 h-8 text-[13px]">
+                  Add the first deal
+                </button>
               </div>
-              <button
-                onClick={() => setActiveTab('calendar')}
-                className="text-xs text-accent hover:underline flex items-center gap-1 font-semibold"
-              >
-                <span>View Unified Calendar</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="divide-y divide-border">
-              {overdueDeliverables.length > 0 && (
-                <div className="p-4 bg-warn-bg/30">
-                  <div className="flex items-center gap-1.5 mb-3 text-xs font-bold text-warn uppercase tracking-wider">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    <span>Overdue Action Required ({overdueDeliverables.length})</span>
-                  </div>
-                  <div className="space-y-2.5">
-                    {overdueDeliverables.map((deliv) => {
-                      const creator = getCreator(deliv.creatorId);
-                      const deal = getDeal(deliv.dealId);
-                      return (
+            ) : (
+              <>
+                <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label="Deal value by stage">
+                  {stageTotals.map(
+                    ({ stage, value }) =>
+                      value > 0 && (
                         <div
-                          key={deliv.id}
-                          className="bg-white p-3.5 rounded-lg border border-warn-border shadow-subtle flex items-center justify-between gap-4 hover:border-warn transition-all"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className="w-9 h-9 rounded-full flex-shrink-0 border-2 border-white shadow-subtle overflow-hidden relative"
-                              style={{ borderColor: creator?.colorCode || '#4F46E5' }}
-                            >
-                              <img src={creator?.photoUrl} alt={creator?.name} className="w-full h-full object-cover" />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-ink truncate">{deliv.title}</span>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase">
-                                  {deliv.platform}
-                                </span>
-                              </div>
-                              <div className="flex items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
-                                <span className="font-semibold text-ink">{creator ? creator.name : 'Unassigned'}</span>
-                                <span>•</span>
-                                <span>{deal ? deal.brandName : 'Organic Solo'}</span>
-                                <span>•</span>
-                                <span className="text-warn font-semibold">Target Live: {deliv.targetLiveDate || deliv.dueDate}</span>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2 flex-shrink-0">
-                            <select
-                              value={deliv.status}
-                              onChange={(e) => onUpdateDeliverableStatus(deliv.id, e.target.value as DeliverableStatus)}
-                              className="text-xs bg-slate-50 border border-border rounded-md px-2 py-1 font-medium text-ink focus:outline-none focus:border-accent"
-                            >
-                              <option value="Not started">Not started</option>
-                              <option value="Draft">Draft</option>
-                              <option value="Submitted">Submitted</option>
-                              <option value="Approved">Approved</option>
-                              <option value="Live">Live</option>
-                            </select>
-
-                            {deliv.platform === 'YouTube' && deliv.liveUrl && (
-                              <button
-                                onClick={() => handleQuickYouTubeSync(deliv)}
-                                disabled={loadingFetchId === deliv.id}
-                                className="p-1.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-md border border-red-200 transition-colors"
-                                title="Auto-fetch YouTube Stats"
-                              >
-                                <RefreshCw className={`w-3.5 h-3.5 ${loadingFetchId === deliv.id ? 'animate-spin' : ''}`} />
-                              </button>
-                            )}
-
-                            {onDeleteDeliverable && (
-                              <button
-                                onClick={() => {
-                                  if (confirm(`Remove "${deliv.title}"?`)) onDeleteDeliverable(deliv.id);
-                                }}
-                                className="p-1.5 text-slate-400 hover:text-warn hover:bg-warn-bg rounded-md transition-colors"
-                                title="Delete deliverable"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                          key={stage}
+                          style={{ width: `${(value / allValue) * 100}%`, backgroundColor: STAGE_TONE[stage] }}
+                          className="border-r-2 border-white last:border-r-0"
+                        />
+                      ),
+                  )}
                 </div>
-              )}
-
-              <div className="p-4">
-                <div className="text-xs font-bold text-ink-muted uppercase tracking-wider mb-3">
-                  Upcoming Scheduled Content ({dueSoonDeliverables.length})
-                </div>
-                {dueSoonDeliverables.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-4 text-center">No upcoming deliverables scheduled.</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {dueSoonDeliverables.slice(0, 4).map((deliv) => {
-                      const creator = getCreator(deliv.creatorId);
-                      const deal = getDeal(deliv.dealId);
-                      return (
-                        <div
-                          key={deliv.id}
-                          className="bg-white p-3 rounded-lg border border-border shadow-subtle flex items-center justify-between gap-4 hover:border-accent transition-all"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div
-                              className="w-8 h-8 rounded-full flex-shrink-0 border-2 overflow-hidden"
-                              style={{ borderColor: creator?.colorCode || '#4F46E5' }}
-                            >
-                              <img src={creator?.photoUrl} alt={creator?.name} className="w-full h-full object-cover" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-ink truncate">{deliv.title}</p>
-                              <p className="text-[11px] text-ink-muted mt-0.5">
-                                {creator ? creator.name : 'Unassigned'} • {deal ? deal.brandName : 'Organic Solo'} • Target Live: {deliv.targetLiveDate || deliv.dueDate}
-                              </p>
-                            </div>
-                          </div>
-
-                          <span className={`text-[11px] font-semibold px-2.5 py-1 rounded-full ${
-                            deliv.status === 'Live' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            deliv.status === 'Approved' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
-                            'bg-slate-100 text-slate-700'
-                          }`}>
-                            {deliv.status}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-ink text-white p-5 rounded-xl shadow-card relative overflow-hidden">
-            <div className="absolute right-0 top-0 translate-x-4 -translate-y-4 opacity-10">
-              <Sparkles className="w-32 h-32 text-white" />
-            </div>
-            <h3 className="text-sm font-bold tracking-tight">Agency Quick Actions</h3>
-            <p className="text-xs text-indigo-200 mt-1">Run campaign deals & manage roster deadlines.</p>
-            <div className="mt-4 space-y-2 relative z-10">
-              <button
-                onClick={openAddDealModal}
-                className="w-full py-2 px-3 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg shadow-subtle text-center transition-colors"
-              >
-                + New Brand Sponsorship Deal
-              </button>
-              <button
-                onClick={openAddCreatorModal}
-                className="w-full py-2 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg text-center transition-colors backdrop-blur-sm"
-              >
-                + Add Creator to Roster
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-surface p-4 rounded-xl border border-border shadow-card">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-xs font-bold text-ink uppercase tracking-wider">Creator Roster ({agency.creators.length})</h3>
-              <button
-                onClick={() => setActiveTab('creators')}
-                className="text-xs text-accent hover:underline font-semibold"
-              >
-                Manage All
-              </button>
-            </div>
-            <div className="space-y-3">
-              {agency.creators.map((c) => {
-                const creatorDeals = agency.deals.filter(d => d.creatorIds.includes(c.id));
-                return (
-                  <div key={c.id} className="flex items-center justify-between p-2 rounded-lg hover:bg-bg transition-colors">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="w-8 h-8 rounded-full border-2 overflow-hidden"
-                        style={{ borderColor: c.colorCode }}
-                      >
-                        <img src={c.photoUrl} alt={c.name} className="w-full h-full object-cover" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-bold text-ink leading-none">{c.name}</p>
-                        <p className="text-[10px] text-ink-muted mt-1">{c.platforms.join(', ')}</p>
-                      </div>
+                <dl className="mt-4 space-y-2">
+                  {stageTotals.map(({ stage, count, value }) => (
+                    <div key={stage} className="flex items-center gap-2.5 text-[13px]">
+                      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: STAGE_TONE[stage] }} />
+                      <dt className="flex-1 text-ink-muted">
+                        {stage} <span className="text-ink-light">{count}</span>
+                      </dt>
+                      <dd className="tabular-nums text-ink">{formatINR(value)}</dd>
                     </div>
-                    <span className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">
-                      {creatorDeals.length} deals
+                  ))}
+                </dl>
+              </>
+            )}
+          </section>
+
+          <section className="panel p-5">
+            <div className="flex items-baseline justify-between">
+              <h2 className="text-[14px] font-medium text-ink">
+                Roster <span className="text-ink-light">{agency.creators.length}</span>
+              </h2>
+              <button onClick={() => setActiveTab('creators')} className="text-[13px] text-accent hover:underline">
+                All creators
+              </button>
+            </div>
+            <ul className="mt-3 space-y-1">
+              {agency.creators.map((c) => {
+                const open = agency.deals.filter((d) => d.creatorIds.includes(c.id) && d.stage !== 'Paid').length;
+                return (
+                  <li key={c.id} className="flex items-center gap-3 py-2">
+                    <img src={c.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13.5px] font-medium text-ink">{c.name}</p>
+                      <p className="truncate text-[12px] text-ink-muted">{c.platforms.join(', ')}</p>
+                    </div>
+                    <span className="text-[12.5px] text-ink-muted">
+                      {open} open deal{open === 1 ? '' : 's'}
                     </span>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
-          </div>
+            </ul>
+          </section>
         </div>
       </div>
     </div>
   );
 };
+
+const Figure: React.FC<{ label: string; value: string; note: string; tone?: 'warn' }> = ({ label, value, note, tone }) => (
+  <div className="min-w-0 border-border p-4 sm:p-5 [&:nth-child(-n+2)]:border-b [&:nth-child(odd)]:border-r lg:[&:not(:last-child)]:border-r lg:[&:nth-child(-n+2)]:border-b-0">
+    <p className="text-[13px] text-ink-muted">{label}</p>
+    <p className={`figure mt-2 text-[24px] leading-none sm:text-[32px] ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>{value}</p>
+    <p className="mt-2 text-[12.5px] text-ink-muted">{note}</p>
+  </div>
+);
+
+const SectionHead: React.FC<{ title: string; count: number; tone?: 'warn'; action?: React.ReactNode }> = ({
+  title,
+  count,
+  tone,
+  action,
+}) => (
+  <div className="flex items-baseline justify-between px-5 pb-2 pt-4">
+    <h2 className={`text-[14px] font-medium ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>
+      {title} <span className={tone === 'warn' ? 'text-warn/60' : 'text-ink-light'}>{count}</span>
+    </h2>
+    {action}
+  </div>
+);

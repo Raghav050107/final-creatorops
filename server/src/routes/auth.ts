@@ -1,296 +1,194 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import type { Request, Response } from 'express';
 import { db } from '../db';
-import { hashPassword, verifyPassword, generateToken, requireAuth, requireOwnerOrManager, type AuthenticatedRequest } from '../auth';
+import { hashPassword, verifyPassword, generateToken, requireAuth, toPublicUser, type AuthenticatedRequest } from '../auth';
+import { rateLimit } from '../security';
+import { HttpError, newId, parse, v } from '../validate';
 import type { Agency, User } from '../types';
 
 export const authRouter = Router();
 
-// Register new Agency and Owner account
-authRouter.post('/register', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { agencyName, name, email, password } = req.body;
+const avatarFor = (name: string) => `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
 
-    if (!agencyName || !name || !email || !password) {
-      res.status(400).json({ error: 'All fields (agencyName, name, email, password) are required' });
-      return;
-    }
-
-    if (password.length < 6) {
-      res.status(400).json({ error: 'Password must be at least 6 characters long' });
-      return;
-    }
-
-    const existingUser = db.findUserByEmail(email);
-    if (existingUser) {
-      res.status(409).json({ error: 'A user with this email address already exists' });
-      return;
-    }
-
-    const agencyId = `agency_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-    const userId = `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-    const passwordHash = await hashPassword(password);
-
-    const newAgency: Agency = {
-      id: agencyId,
-      name: agencyName.trim(),
-      slug: agencyName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-      currency: 'INR',
-      createdAt: new Date().toISOString()
-    };
-
-    const newUser: User = {
-      id: userId,
-      agencyId,
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      passwordHash,
-      role: 'owner',
-      avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
-      createdAt: new Date().toISOString()
-    };
-
-    db.mutate(data => {
-      data.agencies.push(newAgency);
-      data.users.push(newUser);
-    });
-
-    const token = generateToken(newUser);
-
-    res.status(201).json({
-      message: 'Agency workspace created successfully',
-      token,
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        avatarUrl: newUser.avatarUrl,
-        agencyId: newUser.agencyId
-      },
-      agency: newAgency
-    });
-  } catch (err: any) {
-    console.error('Error during registration:', err);
-    res.status(500).json({ error: 'Internal server error during registration' });
-  }
+// 20 attempts per 15 minutes per IP, and 5 per account, so one IP can't spray
+// passwords and many IPs can't hammer one account.
+const loginByIp = rateLimit({ windowMs: 15 * 60_000, max: 20, message: 'Too many sign-in attempts. Try again in 15 minutes.' });
+const loginByAccount = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 5,
+  key: req => `acct:${typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''}`,
+  message: 'Too many sign-in attempts for this account. Try again in 15 minutes.',
 });
+const registerLimit = rateLimit({ windowMs: 60 * 60_000, max: 5, message: 'Too many workspaces created from this network. Try again later.' });
+const sensitiveLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many attempts. Try again in 15 minutes.' });
 
-// Login
-authRouter.post('/login', async (req: Request, res: Response): Promise<void> => {
-  try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      res.status(400).json({ error: 'Email and password are required' });
-      return;
-    }
-
-    const user = db.findUserByEmail(email);
-    if (!user) {
-      res.status(401).json({ error: 'Invalid email or password' });
-      return;
-    }
-
-    const isValidPassword = await verifyPassword(password, user.passwordHash);
-    if (!isValidPassword) {
-      res.status(401).json({ error: 'Invalid email or password' });
-      return;
-    }
-
-    const agency = db.findAgencyById(user.agencyId);
-    if (!agency) {
-      res.status(404).json({ error: 'Agency workspace associated with this account was not found' });
-      return;
-    }
-
-    const token = generateToken(user);
-
-    res.json({
-      message: 'Login successful',
-      token,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatarUrl: user.avatarUrl,
-        agencyId: user.agencyId
-      },
-      agency
-    });
-  } catch (err: any) {
-    console.error('Error during login:', err);
-    res.status(500).json({ error: 'Internal server error during login' });
-  }
-});
-
-// Get current authenticated user profile and agency workspace
-authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
-  const user = db.findUserById(req.user!.userId);
-  const agency = db.findAgencyById(req.user!.agencyId);
-
-  if (!user || !agency) {
-    res.status(404).json({ error: 'User or agency workspace not found' });
-    return;
-  }
-
-  res.json({
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      avatarUrl: user.avatarUrl,
-      agencyId: user.agencyId
-    },
-    agency,
-    teamMembers: db.getAgencyUsers(agency.id)
+// Register a new agency and its owner account.
+authRouter.post('/register', registerLimit, async (req: Request, res: Response) => {
+  const body = parse(req.body, {
+    agencyName: v.string({ max: 80 }),
+    name: v.string({ max: 80 }),
+    email: v.email(),
+    password: v.password(),
   });
+
+  if (db.findUserByEmail(body.email)) throw new HttpError(409, 'An account with this email already exists');
+  const passwordHash = await hashPassword(body.password);
+
+  const agency: Agency = {
+    id: newId('agency'),
+    name: body.agencyName,
+    slug: body.agencyName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'agency',
+    currency: 'INR',
+    createdAt: new Date().toISOString(),
+  };
+  const user: User = {
+    id: newId('user'),
+    agencyId: agency.id,
+    name: body.name,
+    email: body.email,
+    passwordHash,
+    role: 'owner',
+    avatarUrl: avatarFor(body.name),
+    tokenVersion: 0,
+    createdAt: new Date().toISOString(),
+  };
+
+  await db.mutate(data => {
+    // Re-check inside the write: another request may have registered the
+    // same email while the password was hashing.
+    if (data.users.some(u => u.email.toLowerCase() === user.email)) throw new HttpError(409, 'An account with this email already exists');
+    data.agencies.push(agency);
+    data.users.push(user);
+  });
+
+  res.status(201).json({ message: 'Workspace created', token: generateToken(user), user: toPublicUser(user), agency });
 });
 
-// Update Profile (Name & Email)
-authRouter.put('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const { name, email } = req.body;
-    const userId = req.user!.userId;
+authRouter.post('/login', loginByIp, loginByAccount, async (req: Request, res: Response) => {
+  const { email, password } = parse(req.body, { email: v.string({ max: 254 }), password: v.string({ max: 200 }) });
+  const user = db.findUserByEmail(email.toLowerCase());
+  // Always run bcrypt, so unknown emails and wrong passwords look the same.
+  const ok = await verifyPassword(password, user?.passwordHash);
+  if (!user || !ok) throw new HttpError(401, 'Email or password is incorrect');
 
-    if (!name || !email) {
-      res.status(400).json({ error: 'Name and email are required' });
-      return;
-    }
+  const agency = db.findAgencyById(user.agencyId);
+  if (!agency) throw new HttpError(401, 'Email or password is incorrect');
 
-    const existing = db.findUserByEmail(email);
-    if (existing && existing.id !== userId) {
-      res.status(409).json({ error: 'This email address is already in use by another user' });
-      return;
-    }
-
-    let updatedUser: User | null = null;
-    db.mutate(data => {
-      const idx = data.users.findIndex(u => u.id === userId);
-      if (idx !== -1) {
-        data.users[idx].name = name.trim();
-        data.users[idx].email = email.toLowerCase().trim();
-        data.users[idx].avatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`;
-        updatedUser = data.users[idx];
-      }
-    });
-
-    if (!updatedUser) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-
-    const token = generateToken(updatedUser);
-
-    res.json({
-      message: 'Profile updated successfully',
-      token,
-      user: {
-        id: (updatedUser as User).id,
-        name: (updatedUser as User).name,
-        email: (updatedUser as User).email,
-        role: (updatedUser as User).role,
-        avatarUrl: (updatedUser as User).avatarUrl,
-        agencyId: (updatedUser as User).agencyId
-      }
-    });
-  } catch (err: any) {
-    console.error('Error updating profile:', err);
-    res.status(500).json({ error: 'Failed to update profile' });
-  }
+  res.json({ message: 'Signed in', token: generateToken(user), user: toPublicUser(user), agency: publicAgency(agency) });
 });
 
-// Change Password
-authRouter.put('/password', requireAuth, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-    const userId = req.user!.userId;
-
-    if (!currentPassword || !newPassword) {
-      res.status(400).json({ error: 'Current password and new password are required' });
-      return;
-    }
-
-    if (newPassword.length < 6) {
-      res.status(400).json({ error: 'New password must be at least 6 characters long' });
-      return;
-    }
-
-    const user = db.findUserById(userId);
-    if (!user) {
-      res.status(404).json({ error: 'User not found' });
-      return;
-    }
-
-    const isValid = await verifyPassword(currentPassword, user.passwordHash);
-    if (!isValid) {
-      res.status(401).json({ error: 'Current password is incorrect' });
-      return;
-    }
-
-    const newHash = await hashPassword(newPassword);
-    db.mutate(data => {
-      const idx = data.users.findIndex(u => u.id === userId);
-      if (idx !== -1) {
-        data.users[idx].passwordHash = newHash;
-      }
-    });
-
-    res.json({ message: 'Password updated successfully' });
-  } catch (err: any) {
-    console.error('Error changing password:', err);
-    res.status(500).json({ error: 'Failed to update password' });
-  }
+authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  const user = db.findUserById(req.user!.userId)!;
+  const agency = db.findAgencyById(req.user!.agencyId)!;
+  res.json({ user: toPublicUser(user), agency: publicAgency(agency), teamMembers: db.getAgencyUsers(agency.id) });
 });
 
-// Create/Invite a new team member to current agency
-authRouter.post('/users', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-  try {
-    const { name, email, password, role } = req.body;
-    const agencyId = req.user!.agencyId;
+// Ends every session for this user, on every device.
+authRouter.post('/logout-all', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  await db.mutate(data => {
+    const u = data.users.find(x => x.id === req.user!.userId);
+    if (u) u.tokenVersion = (u.tokenVersion ?? 0) + 1;
+  });
+  res.json({ message: 'Signed out on all devices' });
+});
 
-    if (!name || !email || !password) {
-      res.status(400).json({ error: 'Name, email, and password are required' });
-      return;
+// Changing the email needs the current password: a stolen session token alone
+// must not be enough to take over the account.
+authRouter.put('/profile', requireAuth, sensitiveLimit, async (req: AuthenticatedRequest, res: Response) => {
+  const body = parse(req.body, {
+    name: v.string({ max: 80 }),
+    email: v.email(),
+    currentPassword: v.optional(v.string({ max: 200 })),
+  });
+  const me = db.findUserById(req.user!.userId)!;
+
+  if (body.email !== me.email.toLowerCase()) {
+    if (!body.currentPassword || !(await verifyPassword(body.currentPassword, me.passwordHash))) {
+      throw new HttpError(403, 'Enter your current password to change your email');
     }
-
-    const existing = db.findUserByEmail(email);
-    if (existing) {
-      res.status(409).json({ error: 'User with this email already exists' });
-      return;
-    }
-
-    const passwordHash = await hashPassword(password);
-    const newUser: User = {
-      id: `user_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-      agencyId,
-      name: name.trim(),
-      email: email.toLowerCase().trim(),
-      passwordHash,
-      role: role === 'owner' ? 'owner' : role === 'viewer' ? 'viewer' : 'manager',
-      avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
-      createdAt: new Date().toISOString()
-    };
-
-    db.mutate(data => {
-      data.users.push(newUser);
-    });
-
-    res.status(201).json({
-      message: 'Team member added successfully',
-      user: {
-        id: newUser.id,
-        name: newUser.name,
-        email: newUser.email,
-        role: newUser.role,
-        avatarUrl: newUser.avatarUrl,
-        agencyId: newUser.agencyId
-      }
-    });
-  } catch (err: any) {
-    console.error('Error adding team member:', err);
-    res.status(500).json({ error: 'Failed to add team member' });
+    const other = db.findUserByEmail(body.email);
+    if (other && other.id !== me.id) throw new HttpError(409, 'This email is already used by another account');
   }
+
+  const updated = await db.mutate(data => {
+    const u = data.users.find(x => x.id === me.id)!;
+    if (data.users.some(x => x.id !== me.id && x.email.toLowerCase() === body.email)) {
+      throw new HttpError(409, 'This email is already used by another account');
+    }
+    u.name = body.name;
+    u.email = body.email;
+    u.avatarUrl = avatarFor(body.name);
+    return u;
+  });
+
+  res.json({ message: 'Profile updated', token: generateToken(updated), user: toPublicUser(updated) });
+});
+
+authRouter.put('/password', requireAuth, sensitiveLimit, async (req: AuthenticatedRequest, res: Response) => {
+  const body = parse(req.body, { currentPassword: v.string({ max: 200 }), newPassword: v.password() });
+  const me = db.findUserById(req.user!.userId)!;
+  if (!(await verifyPassword(body.currentPassword, me.passwordHash))) throw new HttpError(403, 'Current password is incorrect');
+  const passwordHash = await hashPassword(body.newPassword);
+
+  // Bumping tokenVersion signs out every other session; this one gets a new token.
+  const updated = await db.mutate(data => {
+    const u = data.users.find(x => x.id === me.id)!;
+    u.passwordHash = passwordHash;
+    u.tokenVersion = (u.tokenVersion ?? 0) + 1;
+    return u;
+  });
+  res.json({ message: 'Password updated. Other devices have been signed out.', token: generateToken(updated) });
+});
+
+// --- Signing in on another device ---
+//
+// A signed-in device asks for a short code; the phone types it (or opens the
+// link) within 10 minutes and gets its own session. Only a SHA-256 hash of
+// the code is stored, each code works once, and redeeming is rate-limited, so
+// the 40-bit code can't be guessed in its lifetime.
+
+const PAIR_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0/O, 1/I/L
+const PAIR_TTL_MS = 10 * 60_000;
+const hashCode = (code: string) => crypto.createHash('sha256').update(code).digest('hex');
+const normaliseCode = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+authRouter.post('/pairing-codes', requireAuth, sensitiveLimit, async (req: AuthenticatedRequest, res: Response) => {
+  const raw = Array.from(crypto.randomBytes(8), b => PAIR_ALPHABET[b % PAIR_ALPHABET.length]).join('');
+  const code = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+  const expiresAt = new Date(Date.now() + PAIR_TTL_MS).toISOString();
+  await db.mutate(data => {
+    const now = Date.now();
+    // One live code per user; expired codes are cleaned up as we go.
+    data.pairingCodes = data.pairingCodes.filter(p => p.userId !== req.user!.userId && Date.parse(p.expiresAt) > now);
+    data.pairingCodes.push({ codeHash: hashCode(normaliseCode(code)), userId: req.user!.userId, agencyId: req.user!.agencyId, expiresAt });
+  });
+  res.status(201).json({ code, expiresAt });
+});
+
+const redeemLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many code attempts. Try again in 15 minutes.' });
+
+authRouter.post('/pairing-codes/redeem', redeemLimit, async (req: Request, res: Response) => {
+  const { code } = parse(req.body, { code: v.string({ max: 32 }) });
+  const hash = hashCode(normaliseCode(code));
+  const user = await db.mutate(data => {
+    const entry = data.pairingCodes.find(p => p.codeHash === hash);
+    data.pairingCodes = data.pairingCodes.filter(p => p !== entry && Date.parse(p.expiresAt) > Date.now());
+    if (!entry || Date.parse(entry.expiresAt) <= Date.now()) return null;
+    const u = data.users.find(x => x.id === entry.userId && x.agencyId === entry.agencyId);
+    return u ?? null;
+  });
+  const agency = user && db.findAgencyById(user.agencyId);
+  if (!user || !agency) throw new HttpError(400, 'That code is wrong or has expired. Make a new one on the signed-in device.');
+  res.json({ message: 'Signed in', token: generateToken(user), user: toPublicUser(user), agency: publicAgency(agency) });
+});
+
+export const publicAgency = (a: Agency) => ({
+  id: a.id,
+  name: a.name,
+  slug: a.slug,
+  logoUrl: a.logoUrl,
+  currency: a.currency,
+  billing: a.billing ?? {},
+  createdAt: a.createdAt,
 });

@@ -1,12 +1,30 @@
-import fs from 'fs';
-import path from 'path';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import { IS_PROD } from './config';
+import { createStore, type Store } from './store';
 import type { DatabaseSchema, Agency, User, Creator, Deal, DealNote, Deliverable, Report } from './types';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'creatorops_db.json');
 
-const INITIAL_PASSWORD_HASH = bcrypt.hashSync('admin123', 10);
+// The demo accounts use admin123 in development so the sign-in page's demo
+// buttons work. In production a fresh database gets a random password, printed
+// once, unless SEED_ADMIN_PASSWORD is set.
+function seedPassword(): string {
+  if (process.env.SEED_ADMIN_PASSWORD) return process.env.SEED_ADMIN_PASSWORD;
+  if (!IS_PROD) return 'admin123';
+  return crypto.randomBytes(12).toString('base64url');
+}
+let seededPassword = '';
+const INITIAL_PASSWORD_HASH = (() => {
+  // Hashing only when the seed is actually used keeps startup fast.
+  let hash = '';
+  return () => {
+    if (!hash) {
+      seededPassword = seedPassword();
+      hash = bcrypt.hashSync(seededPassword, 12);
+    }
+    return hash;
+  };
+})();
 
 const SEED_DATA: DatabaseSchema = {
   agencies: [
@@ -24,7 +42,7 @@ const SEED_DATA: DatabaseSchema = {
       agencyId: 'agency_unseen_hours_1',
       name: 'Jordan Miller',
       email: 'admin@unseenhours.com',
-      passwordHash: INITIAL_PASSWORD_HASH,
+      passwordHash: '',
       role: 'owner',
       avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
       createdAt: '2026-01-01T00:00:00Z'
@@ -34,7 +52,7 @@ const SEED_DATA: DatabaseSchema = {
       agencyId: 'agency_unseen_hours_1',
       name: 'Sam Chen',
       email: 'sam@unseenhours.com',
-      passwordHash: INITIAL_PASSWORD_HASH,
+      passwordHash: '',
       role: 'manager',
       avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=250&q=80',
       createdAt: '2026-01-05T00:00:00Z'
@@ -275,6 +293,7 @@ const SEED_DATA: DatabaseSchema = {
       createdAt: '2026-07-02T16:00:00Z'
     }
   ],
+  pairingCodes: [],
   reports: [
     {
       id: 'rep_1',
@@ -287,56 +306,55 @@ const SEED_DATA: DatabaseSchema = {
 };
 
 class Database {
-  private data: DatabaseSchema;
+  private data!: DatabaseSchema;
+  private store: Store = createStore();
+  private queue: Promise<unknown> = Promise.resolve();
 
-  constructor() {
-    this.ensureDataDir();
-    this.data = this.readData();
-  }
-
-  private ensureDataDir() {
-    if (!fs.existsSync(DATA_DIR)) {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
+  /** Loads the workspace from storage, seeding it the first time. Call once before serving requests. */
+  async init(): Promise<void> {
+    const loaded = await this.store.load();
+    if (loaded && Array.isArray(loaded.agencies) && Array.isArray(loaded.users)) {
+      this.data = migrate(loaded);
+      console.log(`Database: ${this.store.description} (${this.data.agencies.length} agencies, ${this.data.users.length} users)`);
+      return;
+    }
+    const seed: DatabaseSchema = migrate(JSON.parse(JSON.stringify(SEED_DATA)));
+    for (const u of seed.users) u.passwordHash = INITIAL_PASSWORD_HASH();
+    await this.store.save(seed);
+    this.data = seed;
+    console.log(`Database: ${this.store.description} (new, seeded with the demo agency)`);
+    if (IS_PROD && !process.env.SEED_ADMIN_PASSWORD) {
+      console.warn(`Seeded demo accounts with password: ${seededPassword} (change it after signing in).`);
     }
   }
 
-  private readData(): DatabaseSchema {
-    try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
-        const parsed = JSON.parse(raw) as DatabaseSchema;
-        if (parsed.agencies && parsed.users) {
-          return parsed;
-        }
-      }
-    } catch (err) {
-      console.error('Error reading database file, resetting to seed data:', err);
-    }
-    this.saveData(SEED_DATA);
-    return JSON.parse(JSON.stringify(SEED_DATA));
-  }
-
-  private saveData(data: DatabaseSchema) {
-    try {
-      this.ensureDataDir();
-      const tmpFile = `${DB_FILE}.tmp`;
-      fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), 'utf-8');
-      fs.renameSync(tmpFile, DB_FILE);
-    } catch (err) {
-      console.error('Error writing database file:', err);
-    }
+  get storeDescription() {
+    return this.store.description;
   }
 
   public getRaw(): DatabaseSchema {
     return this.data;
   }
 
-  public mutate(fn: (db: DatabaseSchema) => void) {
-    fn(this.data);
-    this.saveData(this.data);
+  /**
+   * Applies a change and resolves once it is saved. Changes run one at a time
+   * against the latest data, so two requests can't overwrite each other, and
+   * fn works on a copy: if it throws or the save fails, nothing changes.
+   */
+  public mutate<T = void>(fn: (db: DatabaseSchema) => T): Promise<T> {
+    const run = async () => {
+      const draft: DatabaseSchema = structuredClone(this.data);
+      const result = fn(draft);
+      await this.store.save(draft);
+      this.data = draft;
+      return result;
+    };
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => undefined);
+    return next;
   }
 
-  // --- Multi-Tenant Query Helpers ---
+  // --- Multi-tenant query helpers ---
 
   public findUserByEmail(email: string): User | undefined {
     return this.data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
@@ -355,16 +373,14 @@ class Database {
   }
 
   public getAgencyDeals(agencyId: string): Deal[] {
-    const deals = this.data.deals.filter(d => d.agencyId === agencyId);
-    return deals.map(deal => {
-      const notesList = this.data.dealNotes
-        .filter(n => n.dealId === deal.id && n.agencyId === agencyId)
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      return {
+    return this.data.deals
+      .filter(d => d.agencyId === agencyId)
+      .map(deal => ({
         ...deal,
-        notesList
-      };
-    });
+        notesList: this.data.dealNotes
+          .filter(n => n.dealId === deal.id && n.agencyId === agencyId)
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
+      }));
   }
 
   public getAgencyDeliverables(agencyId: string): Deliverable[] {
@@ -376,10 +392,26 @@ class Database {
   }
 
   public getAgencyUsers(agencyId: string): Omit<User, 'passwordHash'>[] {
-    return this.data.users
-      .filter(u => u.agencyId === agencyId)
-      .map(({ passwordHash, ...user }) => user);
+    return this.data.users.filter(u => u.agencyId === agencyId).map(({ passwordHash, ...user }) => user);
   }
+}
+
+// Brings older saved data up to the current shape.
+function migrate(doc: DatabaseSchema): DatabaseSchema {
+  for (const key of ['creators', 'deals', 'dealNotes', 'deliverables', 'reports', 'pairingCodes'] as const) {
+    if (!Array.isArray(doc[key])) (doc as any)[key] = [];
+  }
+  // The invoice "To" block used to be hard-coded with Unseen Hours' address.
+  // Keep it for that agency; other agencies fill in their own.
+  const uh = doc.agencies.find(a => a.id === 'agency_unseen_hours_1');
+  if (uh && !uh.billing) {
+    uh.billing = {
+      legalName: 'UNSEEN HOURS',
+      address: 'Shop No. 5, First Floor\nNA-248, Old No NA-52, Vishnu Garden\nNew Delhi Delhi 110018\nIndia',
+      gstin: '07AAIFU9605R1ZA',
+    };
+  }
+  return doc;
 }
 
 export const db = new Database();

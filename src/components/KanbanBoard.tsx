@@ -1,19 +1,6 @@
 import React, { useState } from 'react';
 import type { Agency, Creator, Deal, Deliverable, DealStage, CreatorRepresentationType, DealNote } from '../types/creatorops';
-import { 
-  Plus, 
-  Trash2, 
-  Search,
-  Filter,
-  Receipt,
-  StickyNote,
-  Check,
-  CalendarPlus,
-  X,
-  MessageSquare,
-  Clock,
-  User
-} from 'lucide-react';
+import { Plus, Trash2, Search, Receipt, MessageSquare, CalendarPlus, X } from 'lucide-react';
 import { formatINR } from '../lib/format';
 
 interface KanbanBoardProps {
@@ -36,23 +23,22 @@ interface KanbanBoardProps {
   searchQuery?: string;
 }
 
-const STAGES: DealStage[] = [
-  'Inbound',
-  'Negotiating',
-  'Signed',
-  'In Progress',
-  'Delivered',
-  'Paid'
-];
+export const STAGES: DealStage[] = ['Inbound', 'Negotiating', 'Signed', 'In Progress', 'Delivered', 'Paid'];
 
-const STAGE_COLORS: Record<DealStage, { bg: string; border: string; badge: string }> = {
-  'Inbound': { bg: 'bg-slate-50', border: 'border-slate-200', badge: 'bg-slate-200 text-slate-800' },
-  'Negotiating': { bg: 'bg-amber-50/50', border: 'border-amber-200', badge: 'bg-amber-100 text-amber-900' },
-  'Signed': { bg: 'bg-blue-50/50', border: 'border-blue-200', badge: 'bg-blue-100 text-blue-900' },
-  'In Progress': { bg: 'bg-indigo-50/50', border: 'border-indigo-200', badge: 'bg-indigo-100 text-accent' },
-  'Delivered': { bg: 'bg-purple-50/50', border: 'border-purple-200', badge: 'bg-purple-100 text-purple-900' },
-  'Paid': { bg: 'bg-emerald-50/50', border: 'border-emerald-200', badge: 'bg-emerald-100 text-emerald-900' },
+// One tonal ramp: stages are a sequence, so colour deepens as a deal moves right.
+export const STAGE_TONE: Record<DealStage, string> = {
+  Inbound: '#9BA19A',
+  Negotiating: '#C39EBD',
+  Signed: '#A1709A',
+  'In Progress': '#804C78',
+  Delivered: '#512C4D',
+  Paid: '#2F6B4F',
 };
+
+const shortDate = (iso?: string) =>
+  iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
+
+const todayISO = () => new Date().toISOString().split('T')[0];
 
 export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   agency,
@@ -68,7 +54,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   openAddDealModal,
   openAddDeliverableModal,
   setIsAddDealModalOpen,
-  searchQuery
+  searchQuery,
 }) => {
   const deals = dealsProp || agency?.deals || [];
   const creators = creatorsProp || agency?.creators || [];
@@ -77,100 +63,58 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   const [searchTerm, setSearchTerm] = useState(searchQuery || '');
   const [selectedCreatorFilter, setSelectedCreatorFilter] = useState<string>('all');
   const [representationFilter, setRepresentationFilter] = useState<'all' | CreatorRepresentationType>('all');
-
-  // Track ID of deal currently open in Notes Modal
   const [activeNotesModalDealId, setActiveNotesModalDealId] = useState<string | null>(null);
   const [newNoteInput, setNewNoteInput] = useState<string>('');
 
-  // Dynamically derive active deal object from latest deals prop array
-  const activeNotesModalDeal = deals.find(d => d.id === activeNotesModalDealId) || null;
+  const activeNotesModalDeal = deals.find((d) => d.id === activeNotesModalDealId) || null;
 
-  // Helper to get note entries array (including legacy string note if present)
   const getNoteEntries = (deal: Deal): DealNote[] => {
     const entries: DealNote[] = deal.notesList ? [...deal.notesList] : [];
     if (deal.notes && deal.notes.trim() !== '') {
-      const alreadyPresent = entries.some(e => e.text.trim() === deal.notes?.trim());
+      const alreadyPresent = entries.some((e) => e.text.trim() === deal.notes?.trim());
       if (!alreadyPresent) {
-        entries.push({
-          id: `legacy_${deal.id}`,
-          date: 'Previous Note',
-          author: 'Agency Manager',
-          text: deal.notes
-        });
+        entries.push({ id: `legacy_${deal.id}`, date: 'Earlier', author: 'Agency manager', text: deal.notes });
       }
     }
     return entries;
   };
 
-  const getNotesCount = (deal: Deal): number => {
-    return getNoteEntries(deal).length;
-  };
-
-  const filteredDeals = deals.filter(deal => {
-    const noteEntries = getNoteEntries(deal);
-    const matchesSearch = deal.brandName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          deal.brandContact.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          noteEntries.some(n => n.text.toLowerCase().includes(searchTerm.toLowerCase()));
-
+  const term = searchTerm.toLowerCase();
+  const filteredDeals = deals.filter((deal) => {
+    const matchesSearch =
+      !term ||
+      deal.brandName.toLowerCase().includes(term) ||
+      deal.brandContact.toLowerCase().includes(term) ||
+      getNoteEntries(deal).some((n) => n.text.toLowerCase().includes(term));
     const matchesCreator = selectedCreatorFilter === 'all' || deal.creatorIds.includes(selectedCreatorFilter);
-
-    let matchesRepresentation = true;
-    if (representationFilter !== 'all') {
-      matchesRepresentation = deal.creatorIds.some(cId => {
-        const creator = creators.find(c => c.id === cId);
-        return creator?.representationType === representationFilter;
-      });
-    }
-
+    const matchesRepresentation =
+      representationFilter === 'all' ||
+      deal.creatorIds.some((cId) => creators.find((c) => c.id === cId)?.representationType === representationFilter);
     return matchesSearch && matchesCreator && matchesRepresentation;
   });
 
-  const getDealsForStage = (stage: DealStage) => {
-    return filteredDeals.filter(d => d.stage === stage);
-  };
-
-  const getStageTotalValue = (stage: DealStage) => {
-    return getDealsForStage(stage).reduce((sum, d) => sum + d.value, 0);
-  };
-
-  const handleOpenAddDeal = () => {
+  const openAddDeal = () => {
     if (openAddDealModal) openAddDealModal();
-    else if (setIsAddDealModalOpen) setIsAddDealModalOpen(true);
+    else setIsAddDealModalOpen?.(true);
   };
 
-  const handleOpenAddDeliverable = (dealId: string) => {
+  const openAddDeliverable = (dealId: string) => {
     if (openAddDeliverableModal) openAddDeliverableModal(dealId);
-    else if (onOpenScheduleModal) onOpenScheduleModal(dealId);
-  };
-
-  const handleOpenNotesModal = (deal: Deal) => {
-    setActiveNotesModalDealId(deal.id);
-    setNewNoteInput('');
+    else onOpenScheduleModal?.(dealId);
   };
 
   const handleAddNoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeNotesModalDealId || !newNoteInput.trim()) return;
-
-    const trimmedText = newNoteInput.trim();
-    const dealId = activeNotesModalDealId;
-
+    const text = newNoteInput.trim();
     if (onAddDealNote) {
-      onAddDealNote(dealId, trimmedText);
+      onAddDealNote(activeNotesModalDealId, text);
     } else {
-      // Local fallback mutation
-      const targetDeal = deals.find(d => d.id === dealId);
-      if (targetDeal) {
-        if (!targetDeal.notesList) targetDeal.notesList = [];
-        targetDeal.notesList.unshift({
-          id: `note_${Date.now()}`,
-          date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-          author: 'Agency Manager',
-          text: trimmedText
-        });
+      const target = deals.find((d) => d.id === activeNotesModalDealId);
+      if (target) {
+        target.notesList = [{ id: `note_${Date.now()}`, date: todayISO(), author: 'Agency manager', text }, ...(target.notesList || [])];
       }
     }
-
     setNewNoteInput('');
   };
 
@@ -178,353 +122,274 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
     if (onDeleteDealNote) {
       onDeleteDealNote(dealId, noteId);
     } else {
-      const targetDeal = deals.find(d => d.id === dealId);
-      if (targetDeal && targetDeal.notesList) {
-        targetDeal.notesList = targetDeal.notesList.filter(n => n.id !== noteId);
-      }
+      const target = deals.find((d) => d.id === dealId);
+      if (target?.notesList) target.notesList = target.notesList.filter((n) => n.id !== noteId);
     }
   };
 
+  const today = todayISO();
+  const pipelineTotal = filteredDeals.filter((d) => d.stage !== 'Paid').reduce((s, d) => s + d.value, 0);
+
   return (
-    <div className="space-y-6">
-      {/* Search & Filter Controls Header */}
-      <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 flex-wrap flex-1 min-w-0">
-          <div className="relative flex-1 min-w-[200px] max-w-sm">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search brand deals, contacts, or notes..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
-            />
-          </div>
+    <div className="flex h-full flex-col gap-5">
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <label className="relative w-full sm:w-72">
+          <span className="sr-only">Search deals</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-light" />
+          <input
+            type="search"
+            placeholder="Search brand, contact or note"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="field h-9 py-0 pl-9 text-[13px]"
+          />
+        </label>
 
-          {/* Representation Filter */}
-          <div className="flex items-center gap-1 bg-bg p-1 rounded-lg border border-border">
-            <button
-              onClick={() => setRepresentationFilter('all')}
-              className={`px-3 py-1.5 rounded text-xs font-bold transition-colors ${
-                representationFilter === 'all' ? 'bg-white text-ink shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              All
+        <div className="segmented" role="group" aria-label="Representation">
+          {([
+            ['all', 'All'],
+            ['In-House Exclusive', 'Exclusive'],
+            ['Non-Exclusive / Other', 'Non-exclusive'],
+          ] as const).map(([value, label]) => (
+            <button key={value} aria-pressed={representationFilter === value} onClick={() => setRepresentationFilter(value)}>
+              {label}
             </button>
-            <button
-              onClick={() => setRepresentationFilter('In-House Exclusive')}
-              className={`px-3 py-1.5 rounded text-xs font-bold transition-colors ${
-                representationFilter === 'In-House Exclusive' ? 'bg-accent text-white shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              🔒 Exclusive
-            </button>
-            <button
-              onClick={() => setRepresentationFilter('Non-Exclusive / Other')}
-              className={`px-3 py-1.5 rounded text-xs font-bold transition-colors ${
-                representationFilter === 'Non-Exclusive / Other' ? 'bg-slate-900 text-white shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              🌐 Others
-            </button>
-          </div>
-
-          {/* Creator Filter Dropdown */}
-          <div className="flex items-center gap-1.5 bg-bg px-3 py-1.5 rounded-lg border border-border">
-            <Filter className="w-4 h-4 text-slate-400" />
-            <select
-              value={selectedCreatorFilter}
-              onChange={(e) => setSelectedCreatorFilter(e.target.value)}
-              className="bg-transparent text-ink text-xs font-semibold focus:outline-none cursor-pointer max-w-[150px] truncate"
-            >
-              <option value="all">All Roster Creators</option>
-              {creators.map(c => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
+          ))}
         </div>
 
-        <button
-          onClick={handleOpenAddDeal}
-          className="py-2 px-4 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg shadow-subtle flex items-center gap-1.5 transition-colors flex-shrink-0"
+        <select
+          value={selectedCreatorFilter}
+          onChange={(e) => setSelectedCreatorFilter(e.target.value)}
+          aria-label="Filter by creator"
+          className="field h-9 w-auto py-0 pr-8 text-[13px]"
         >
-          <Plus className="w-4 h-4" />
-          <span>New Brand Deal</span>
-        </button>
+          <option value="all">All creators</option>
+          {creators.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+
+        <div className="ml-auto flex items-center gap-4">
+          <p className="hidden text-[13px] text-ink-muted md:block">
+            Open pipeline <span className="figure ml-1 text-[17px] text-ink">{formatINR(pipelineTotal)}</span>
+          </p>
+          <button onClick={openAddDeal} className="btn-primary h-9">
+            <Plus className="h-4 w-4" />
+            New deal
+          </button>
+        </div>
       </div>
 
-      {/* Kanban Board Columns */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 min-w-0">
+      {/* Board */}
+      <div className="-mx-4 flex min-h-0 flex-1 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-8 sm:px-8">
         {STAGES.map((stage) => {
-          const dealsInStage = getDealsForStage(stage);
-          const stageTotal = getStageTotalValue(stage);
-          const colors = STAGE_COLORS[stage];
+          const stageDeals = filteredDeals.filter((d) => d.stage === stage);
+          const stageTotal = stageDeals.reduce((s, d) => s + d.value, 0);
 
           return (
-            <div
+            <section
               key={stage}
-              className={`rounded-xl border ${colors.border} ${colors.bg} p-3.5 flex flex-col h-[calc(100vh-220px)] shadow-card min-w-0 overflow-hidden`}
+              aria-label={stage}
+              className="flex w-[272px] shrink-0 flex-col rounded-xl bg-slate-100/70"
             >
-              {/* Column Header */}
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-border/60 min-w-0">
-                <div className="flex items-center gap-2 min-w-0 truncate">
-                  <h4 className="text-xs font-extrabold text-ink uppercase tracking-wider truncate">{stage}</h4>
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${colors.badge}`}>
-                    {dealsInStage.length}
-                  </span>
+              <header className="px-3.5 pb-3 pt-3.5">
+                <div className="mb-3 h-[3px] rounded-full" style={{ backgroundColor: STAGE_TONE[stage] }} />
+                <div className="flex items-baseline justify-between gap-2">
+                  <h2 className="text-[13.5px] font-medium text-ink">
+                    {stage}
+                    <span className="ml-1.5 text-ink-light">{stageDeals.length}</span>
+                  </h2>
+                  <span className="figure text-[15px] text-ink-muted">{formatINR(stageTotal)}</span>
                 </div>
-                <span className="text-xs font-bold text-ink font-mono tabular-nums flex-shrink-0 ml-1">
-                  {formatINR(stageTotal)}
-                </span>
-              </div>
+              </header>
 
-              {/* Deal Cards Container */}
-              <div className="flex-1 space-y-3.5 overflow-y-auto pr-1 min-w-0">
-                {dealsInStage.length === 0 ? (
-                  <div className="p-4 text-center border border-dashed border-border/60 rounded-lg text-slate-400 text-xs">
-                    No deals in {stage}
-                  </div>
+              <div className="flex-1 space-y-2 overflow-y-auto px-2 pb-2">
+                {stageDeals.length === 0 ? (
+                  <p className="px-1.5 py-6 text-center text-[12.5px] text-ink-light">No deals</p>
                 ) : (
-                  dealsInStage.map((deal) => {
-                    const attachedCreators = deal.creatorIds
-                      .map(id => creators.find(c => c.id === id))
-                      .filter(Boolean);
-
-                    const dealDeliverables = deliverables.filter(d => d.dealId === deal.id);
-                    const notesCount = getNotesCount(deal);
+                  stageDeals.map((deal) => {
+                    const attached = deal.creatorIds
+                      .map((id) => creators.find((c) => c.id === id))
+                      .filter(Boolean) as Creator[];
+                    const deliverableCount = deliverables.filter((d) => d.dealId === deal.id).length;
+                    const notesCount = getNoteEntries(deal).length;
+                    const isLate =
+                      !!deal.targetLiveDate && deal.targetLiveDate < today && stage !== 'Delivered' && stage !== 'Paid';
 
                     return (
-                      <div
+                      <article
                         key={deal.id}
-                        className="bg-white p-4 rounded-xl border border-border shadow-subtle hover:shadow-modal transition-all space-y-3 group min-w-0"
+                        className="group rounded-[10px] border border-border bg-white p-3.5 shadow-card transition-shadow hover:shadow-lg focus-within:shadow-lg"
                       >
-                        {/* Brand Name & Commercial Value Header */}
-                        <div className="flex items-start justify-between gap-2 min-w-0">
-                          <div className="min-w-0 flex-1">
-                            <h5 className="text-sm font-bold text-ink group-hover:text-accent transition-colors truncate">
-                              {deal.brandName}
-                            </h5>
-                            <p className="text-[11px] text-ink-muted truncate mt-0.5">
-                              {deal.brandContact}
-                            </p>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-[14.5px] font-medium leading-snug text-ink">{deal.brandName}</h3>
+                            <p className="truncate text-[12.5px] text-ink-muted">{deal.brandContact}</p>
                           </div>
-                          <span className="text-xs font-extrabold text-ink font-mono tabular-nums bg-bg px-2 py-1 rounded-md border border-border flex-shrink-0">
-                            {formatINR(deal.value)}
-                          </span>
+                          <span className="figure shrink-0 text-[17px] leading-snug text-ink">{formatINR(deal.value)}</span>
                         </div>
 
-                        {/* Roster Creators & Commission Cut */}
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-100 min-w-0">
-                          <div className="flex items-center -space-x-1.5 min-w-0 overflow-hidden">
-                            {attachedCreators.map((c) => (
+                        <div className="mt-3.5 flex items-center justify-between gap-2">
+                          <div className="flex -space-x-1.5">
+                            {attached.map((c) => (
                               <img
-                                key={c?.id}
-                                src={c?.photoUrl}
-                                alt={c?.name}
-                                title={`${c?.name} (${c?.representationType || 'In-House Exclusive'})`}
-                                className="w-6 h-6 rounded-full border-2 border-white object-cover flex-shrink-0 shadow-subtle"
-                                style={{ borderColor: c?.colorCode }}
+                                key={c.id}
+                                src={c.photoUrl}
+                                alt={c.name}
+                                title={c.name}
+                                className="h-6 w-6 rounded-full object-cover ring-2 ring-white"
                               />
                             ))}
                           </div>
-
-                          <span className="text-[10px] text-slate-400 font-mono font-bold flex-shrink-0">
-                            {deal.commissionPct}% Cut
-                          </span>
+                          <div className="flex items-center gap-2.5 text-[12px] text-ink-muted">
+                            {deal.targetLiveDate && (
+                              <span className={isLate ? 'font-medium text-warn' : ''} title="Target live date">
+                                {isLate ? 'Late, ' : ''}
+                                {shortDate(deal.targetLiveDate)}
+                              </span>
+                            )}
+                            <span title="Agency cut">{deal.commissionPct}%</span>
+                          </div>
                         </div>
 
-                        {/* PLUS SIGN (+) TO ADD DELIVERABLE TO CALENDAR */}
-                        <button
-                          onClick={() => handleOpenAddDeliverable(deal.id)}
-                          className="w-full py-1.5 px-2 bg-indigo-50 hover:bg-accent hover:text-white text-accent text-[11px] font-bold rounded-lg border border-indigo-200 transition-colors flex items-center justify-center gap-1.5 shadow-subtle"
-                          title="Click to add a scheduled deliverable for this deal on the calendar"
-                        >
-                          <CalendarPlus className="w-3.5 h-3.5" />
-                          <span>+ Add Deliverable ({dealDeliverables.length})</span>
-                        </button>
-
-                        {/* Stage Selector & Action Bar (Notes hidden from face until clicked) */}
-                        <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5 min-w-0">
+                        <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2.5">
                           <select
                             value={deal.stage}
                             onChange={(e) => onUpdateDealStage(deal.id, e.target.value as DealStage)}
-                            className="text-[10px] font-semibold bg-bg border border-border rounded-md px-1.5 py-1 text-ink focus:outline-none focus:border-accent min-w-0 flex-1 max-w-[100px] truncate"
+                            aria-label={`Stage for ${deal.brandName}`}
+                            className="-ml-1 mr-auto rounded-md border border-transparent bg-transparent py-1 pl-1 pr-6 text-[12.5px] text-ink-muted hover:border-border hover:text-ink focus:border-accent focus:outline-none"
                           >
-                            {STAGES.map(s => (
-                              <option key={s} value={s}>{s}</option>
+                            {STAGES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
                             ))}
                           </select>
 
-                          <div className="flex items-center gap-1 flex-shrink-0">
-                            {/* DEAL NOTES BUTTON WITH BADGE */}
-                            <button
-                              onClick={() => handleOpenNotesModal(deal)}
-                              title={notesCount > 0 ? `View ${notesCount} deal notes` : "Add deal notes"}
-                              className={`relative p-1.5 rounded transition-colors ${
-                                notesCount > 0
-                                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100'
-                                  : 'text-slate-400 hover:text-amber-700 hover:bg-amber-50'
-                              }`}
-                            >
-                              <StickyNote className="w-4 h-4" />
-                              {notesCount > 0 && (
-                                <span className="absolute -top-1 -right-1 w-4 h-4 bg-amber-600 text-white text-[9px] font-extrabold rounded-full flex items-center justify-center shadow-subtle">
-                                  {notesCount}
-                                </span>
-                              )}
-                            </button>
+                          <button
+                            onClick={() => openAddDeliverable(deal.id)}
+                            className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-ink-muted hover:bg-slate-100 hover:text-ink"
+                            title="Schedule a deliverable"
+                          >
+                            <CalendarPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            {deliverableCount}
+                          </button>
+                          <button
+                            onClick={() => {
+                              setActiveNotesModalDealId(deal.id);
+                              setNewNoteInput('');
+                            }}
+                            className={`flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] hover:bg-slate-100 hover:text-ink ${
+                              notesCount > 0 ? 'text-ink' : 'text-ink-muted'
+                            }`}
+                            title="Notes"
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            {notesCount}
+                          </button>
 
-                            {/* PAYOUT INVOICE BUTTON */}
-                            {attachedCreators[0] && onOpenInvoiceModal && (
+                          <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                            {attached[0] && onOpenInvoiceModal && (
                               <button
-                                onClick={() => onOpenInvoiceModal(attachedCreators[0]!.id, deal.id)}
-                                title="Generate Creator Payout Invoice"
-                                className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded transition-colors"
+                                onClick={() => onOpenInvoiceModal(attached[0].id, deal.id)}
+                                className="icon-btn h-7 w-7"
+                                title="Payout invoice"
+                                aria-label={`Payout invoice for ${deal.brandName}`}
                               >
-                                <Receipt className="w-4 h-4" />
+                                <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} />
                               </button>
                             )}
-
-                            {/* DELETE DEAL BUTTON */}
                             <button
                               onClick={() => {
-                                if (confirm(`Delete deal with ${deal.brandName}?`)) onDeleteDeal(deal.id);
+                                if (confirm(`Delete the ${deal.brandName} deal? Its deliverables are deleted too.`)) onDeleteDeal(deal.id);
                               }}
-                              title="Delete Deal"
-                              className="p-1.5 text-slate-300 hover:text-warn hover:bg-warn-bg rounded transition-colors"
+                              className="icon-btn h-7 w-7 hover:bg-warn-bg hover:text-warn"
+                              title="Delete deal"
+                              aria-label={`Delete ${deal.brandName} deal`}
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                             </button>
                           </div>
                         </div>
-                      </div>
+                      </article>
                     );
                   })
                 )}
               </div>
-            </div>
+            </section>
           );
         })}
       </div>
 
-      {/* DEDICATED DEAL NOTES POPUP MODAL */}
+      {/* Notes */}
       {activeNotesModalDeal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-border flex flex-col max-h-[85vh] overflow-hidden animate-in fade-in zoom-in duration-150">
-            
-            {/* Modal Header */}
-            <div className="p-4 border-b border-border bg-amber-50/50 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-amber-100 text-amber-800 rounded-lg">
-                  <StickyNote className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-ink">
-                    Notes for {activeNotesModalDeal.brandName}
-                  </h3>
-                  <p className="text-xs text-ink-muted">
-                    Commercial Value: <span className="font-bold text-ink font-mono">{formatINR(activeNotesModalDeal.value)}</span>
-                  </p>
-                </div>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-accent-deep/40 p-4 backdrop-blur-[2px]"
+          onClick={(e) => e.target === e.currentTarget && setActiveNotesModalDealId(null)}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-4 border-b border-border px-6 pb-4 pt-5">
+              <div>
+                <p className="text-[12.5px] text-ink-muted">Notes</p>
+                <h3 className="display mt-0.5 text-[24px] leading-tight text-ink">{activeNotesModalDeal.brandName}</h3>
+                <p className="mt-1 text-[13px] text-ink-muted">
+                  {activeNotesModalDeal.stage}, <span className="text-ink">{formatINR(activeNotesModalDeal.value)}</span>
+                </p>
               </div>
-              <button
-                onClick={() => setActiveNotesModalDealId(null)}
-                className="p-1.5 text-slate-400 hover:text-ink hover:bg-slate-100 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5" />
+              <button onClick={() => setActiveNotesModalDealId(null)} className="icon-btn" aria-label="Close notes">
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {/* Modal Content Scroll Area */}
-            <div className="p-5 overflow-y-auto space-y-5 flex-1">
-              {/* Add New Note Entry Box */}
-              <form onSubmit={handleAddNoteSubmit} className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-                <label className="block text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                  <Plus className="w-3.5 h-3.5 text-accent" />
-                  <span>Add New Note Entry</span>
-                </label>
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <form onSubmit={handleAddNoteSubmit}>
                 <textarea
                   rows={3}
                   value={newNoteInput}
                   onChange={(e) => setNewNoteInput(e.target.value)}
-                  placeholder="Type notes regarding deliverables, brand guidelines, promo codes, or negotiations..."
-                  className="w-full p-2.5 bg-white text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                  placeholder="Brief, promo code, feedback from the brand…"
+                  className="field resize-none"
                 />
-                <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={!newNoteInput.trim()}
-                    className="py-1.5 px-3.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold rounded-lg shadow-subtle flex items-center gap-1.5 transition-colors"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Save Note Entry</span>
+                <div className="mt-2 flex justify-end">
+                  <button type="submit" disabled={!newNoteInput.trim()} className="btn-primary h-8 px-3 text-[13px]">
+                    Add note
                   </button>
                 </div>
               </form>
 
-              {/* Separated Individual Note Entry Boxes */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-extrabold text-slate-500 uppercase tracking-wider flex items-center justify-between">
-                  <span>Saved Note Entries ({getNotesCount(activeNotesModalDeal)})</span>
-                </h4>
-
+              <div className="mt-6">
                 {getNoteEntries(activeNotesModalDeal).length === 0 ? (
-                  <div className="p-6 text-center border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs">
-                    <MessageSquare className="w-6 h-6 mx-auto mb-1.5 text-slate-300" />
-                    No note entries saved for this deal yet. Add your first note above!
-                  </div>
+                  <p className="py-6 text-center text-[13px] text-ink-muted">
+                    No notes yet. Notes are shared with everyone on the team.
+                  </p>
                 ) : (
-                  getNoteEntries(activeNotesModalDeal).map((note) => (
-                    <div
-                      key={note.id}
-                      className="bg-amber-50/80 p-3.5 rounded-xl border border-amber-200/80 shadow-subtle space-y-2 group/entry transition-all hover:bg-amber-50"
-                    >
-                      {/* Note Header */}
-                      <div className="flex items-center justify-between border-b border-amber-200/60 pb-2">
-                        <div className="flex items-center gap-2 text-xs font-bold text-amber-900">
-                          <User className="w-3.5 h-3.5 text-amber-700" />
-                          <span>{note.author}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] text-amber-800/80 font-mono flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-amber-600" />
-                            {note.date}
+                  <ol className="space-y-5">
+                    {getNoteEntries(activeNotesModalDeal).map((note) => (
+                      <li key={note.id} className="group/note">
+                        <div className="flex items-center justify-between text-[12.5px] text-ink-muted">
+                          <span>
+                            <span className="font-medium text-ink">{note.author}</span>, {note.date}
                           </span>
                           {!note.id.startsWith('legacy') && (
                             <button
                               type="button"
                               onClick={() => handleDeleteNoteEntry(activeNotesModalDeal.id, note.id)}
-                              className="opacity-0 group-hover/entry:opacity-100 p-1 text-amber-700 hover:text-warn rounded transition-opacity"
-                              title="Delete note entry"
+                              className="text-[12px] text-ink-light opacity-0 transition-opacity hover:text-warn focus:opacity-100 group-hover/note:opacity-100"
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
                             </button>
                           )}
                         </div>
-                      </div>
-
-                      {/* Note Content Text */}
-                      <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
-                        {note.text}
-                      </p>
-                    </div>
-                  ))
+                        <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{note.text}</p>
+                      </li>
+                    ))}
+                  </ol>
                 )}
               </div>
             </div>
-
-            {/* Modal Footer */}
-            <div className="p-3.5 bg-slate-50 border-t border-border flex justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveNotesModalDealId(null)}
-                className="py-1.5 px-4 bg-white border border-border text-ink hover:bg-slate-100 text-xs font-bold rounded-lg transition-colors"
-              >
-                Close Notes
-              </button>
-            </div>
-
           </div>
         </div>
       )}

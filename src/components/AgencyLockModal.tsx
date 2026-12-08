@@ -30,14 +30,14 @@ export const AgencyLockModal: React.FC<AgencyLockModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden p-8 space-y-6 text-center">
         <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-accent flex items-center justify-center mx-auto shadow-subtle">
           <Lock className="w-7 h-7" />
         </div>
 
         <div>
-          <span className="text-[10px] font-extrabold uppercase tracking-wider text-accent bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
+          <span className="text-[10px] font-extrabold text-accent bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
             Protected Agency Workspace
           </span>
           <h2 className="text-xl font-bold text-ink mt-3">{agencyName}</h2>
@@ -58,7 +58,7 @@ export const AgencyLockModal: React.FC<AgencyLockModalProps> = ({
                 setError(false);
               }}
               placeholder="Enter Agency Passcode (e.g. 2026)"
-              className="w-full text-center tracking-widest text-lg font-mono px-4 py-3 bg-bg text-ink rounded-xl border border-border focus:outline-none focus:border-accent shadow-subtle font-bold"
+              className="w-full text-center text-lg font-mono px-4 py-3 bg-bg text-ink rounded-xl border border-border focus:outline-none focus:border-accent shadow-subtle font-bold"
             />
             {error && (
               <p className="text-xs text-warn font-semibold mt-2 flex items-center justify-center gap-1">

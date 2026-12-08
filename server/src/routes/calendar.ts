@@ -1,79 +1,82 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import crypto from 'crypto';
 import { db } from '../db';
-import { verifyToken } from '../auth';
+import { rateLimit } from '../security';
 
 export const calendarRouter = Router();
 
-// GET /api/calendar/feed.ics?token=... OR ?agencyId=...
-// Serves standard iCalendar (.ics) format compatible with Google Calendar, Apple Calendar, Outlook
-calendarRouter.get('/feed.ics', (req: Request, res: Response): void => {
-  const token = req.query.token as string | undefined;
-  const directAgencyId = req.query.agencyId as string | undefined;
+// RFC 5545 text escaping. Without it a deliverable title containing a line
+// break could inject extra properties or events into the feed.
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n|\r/g, '\\n');
 
-  let targetAgencyId = 'agency_unseen_hours_1'; // default fallback for default agency
+const safeEqual = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
 
-  if (token) {
-    const payload = verifyToken(token);
-    if (payload?.agencyId) {
-      targetAgencyId = payload.agencyId;
-    }
-  } else if (directAgencyId) {
-    targetAgencyId = directAgencyId;
+const feedLimit = rateLimit({ windowMs: 60_000, max: 30, message: 'Too many calendar requests. Try again in a minute.' });
+
+// GET /api/calendar/feed.ics?key=<agency calendar key>
+// Calendar apps can't send an Authorization header, so the feed is protected
+// by a per-agency secret in the URL (see GET /api/agency/calendar-feed).
+// Session tokens are no longer accepted here: putting a login token in a URL
+// leaks it to calendar providers and server logs.
+calendarRouter.get('/feed.ics', feedLimit, async (req: Request, res: Response) => {
+  const key = typeof req.query.key === 'string' ? req.query.key : '';
+  const agency = key ? db.getRaw().agencies.find(a => a.calendarKey && safeEqual(a.calendarKey, key)) : undefined;
+  if (!agency) {
+    res.status(404).json({ error: 'Calendar feed not found' });
+    return;
   }
 
-  const agency = db.findAgencyById(targetAgencyId);
-  const agencyName = agency?.name || 'Unseen Hours';
-  const deliverables = db.getAgencyDeliverables(targetAgencyId);
-  const creators = db.getAgencyCreators(targetAgencyId);
-  const deals = db.getAgencyDeals(targetAgencyId);
+  const creators = db.getAgencyCreators(agency.id);
+  const deals = db.getAgencyDeals(agency.id);
 
-  const formatICSDate = (dateStr: string): string => {
+  const icsDate = (dateStr: string) => {
     const d = new Date(dateStr);
-    if (isNaN(d.getTime())) {
-      const now = new Date();
-      return now.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-    }
-    const year = d.getUTCFullYear();
-    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
-    const day = String(d.getUTCDate()).padStart(2, '0');
-    return `${year}${month}${day}T120000Z`;
+    if (Number.isNaN(d.getTime())) return null;
+    return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
   };
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
 
-  const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-
-  const events = deliverables.map(deliv => {
+  const events = db.getAgencyDeliverables(agency.id).flatMap(deliv => {
+    const day = icsDate(deliv.targetLiveDate || deliv.dueDate);
+    if (!day) return [];
     const creator = creators.find(c => c.id === deliv.creatorId);
     const deal = deals.find(d => d.id === deliv.dealId);
-    const dtStart = formatICSDate(deliv.targetLiveDate || deliv.dueDate);
-    const summary = `${creator ? creator.name : 'Creator'} - ${deliv.platform} ${deliv.type.toUpperCase()} (${deliv.status})`;
-    const description = `Deliverable: ${deliv.title}\\nBrand: ${deal ? deal.brandName : 'Direct'}\\nStatus: ${deliv.status}\\nCategory: ${deliv.category}\\nAgency: ${agencyName}`;
-
+    const summary = `${creator?.name ?? 'Creator'} - ${deliv.platform} ${deliv.type} (${deliv.status})`;
+    const description = `Deliverable: ${deliv.title}\nBrand: ${deal?.brandName ?? 'Direct'}\nStatus: ${deliv.status}\nCategory: ${deliv.category}`;
     return [
-      'BEGIN:VEVENT',
-      `UID:${deliv.id}@creatorops.unseenhours.com`,
-      `DTSTAMP:${nowStamp}`,
-      `DTSTART:${dtStart}`,
-      `SUMMARY:${summary}`,
-      `DESCRIPTION:${description}`,
-      `STATUS:${deliv.status === 'Live' ? 'CONFIRMED' : 'TENTATIVE'}`,
-      'END:VEVENT'
-    ].join('\r\n');
+      [
+        'BEGIN:VEVENT',
+        `UID:${esc(deliv.id)}@creatorops`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${day}`,
+        `SUMMARY:${esc(summary)}`,
+        `DESCRIPTION:${esc(description)}`,
+        `STATUS:${deliv.status === 'Live' ? 'CONFIRMED' : 'TENTATIVE'}`,
+        'END:VEVENT',
+      ].join('\r\n'),
+    ];
   });
 
-  const icsContent = [
+  const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    `PRODID:-//${agencyName}//CreatorOps Calendar 2.0//EN`,
+    'PRODID:-//CreatorOps//Release Calendar//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
-    `X-WR-CALNAME:${agencyName} Release Calendar`,
+    `X-WR-CALNAME:${esc(agency.name)} release calendar`,
     'X-WR-TIMEZONE:Asia/Kolkata',
     ...events,
-    'END:VCALENDAR'
+    'END:VCALENDAR',
   ].join('\r\n');
 
+  const filename = agency.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'calendar';
   res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${agencyName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-calendar.ics"`);
-  res.send(icsContent);
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}-calendar.ics"`);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(ics);
 });

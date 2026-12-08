@@ -8,7 +8,18 @@ export interface User {
   passwordHash: string;
   role: UserRole;
   avatarUrl?: string;
+  // Bumped on password change, role change or sign-out-everywhere; tokens
+  // carrying an older value are rejected.
+  tokenVersion?: number;
   createdAt: string;
+}
+
+// What the signed token carries. Role, name and email are always re-read from
+// the database, so a demotion or removal takes effect on the next request.
+export interface TokenClaims {
+  sub: string;
+  agencyId: string;
+  ver: number;
 }
 
 export interface AuthPayload {
@@ -81,7 +92,35 @@ export interface Creator {
   youtubeLongVideoRate?: number;
   rateNotes: string;
   representationType?: CreatorRepresentationType;
+  // Payout details printed on the creator's invoice to the agency.
+  billing?: CreatorBilling;
   createdAt: string;
+}
+
+export interface CreatorBilling {
+  legalName?: string;
+  address?: string;
+  pan?: string;
+  gstin?: string;
+  accountHolder?: string;
+  bankName?: string;
+  bankBranch?: string;
+  accountNo?: string;
+  ifsc?: string;
+}
+
+export interface AgencyBilling {
+  legalName?: string;
+  address?: string;
+  gstin?: string;
+}
+
+// One-time code to sign in on another device. Only a hash is stored.
+export interface PairingCode {
+  codeHash: string;
+  userId: string;
+  agencyId: string;
+  expiresAt: string;
 }
 
 export interface ActivityLog {
@@ -160,6 +199,12 @@ export interface Agency {
   name: string;
   slug: string;
   logoUrl?: string;
+  // Secret for the subscribable calendar feed URL. Never returned by the
+  // workspace endpoint; rotate it to revoke old feed links.
+  calendarKey?: string;
+  billing?: AgencyBilling;
+  // Last invoice number handed out (INV-0001, INV-0002, …).
+  invoiceCounter?: number;
   currency: string;
   createdAt: string;
 }
@@ -172,4 +217,5 @@ export interface DatabaseSchema {
   dealNotes: DealNote[];
   deliverables: Deliverable[];
   reports: Report[];
+  pairingCodes: PairingCode[];
 }

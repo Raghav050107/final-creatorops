@@ -1,8 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Agency, Creator, Deal, Deliverable, DealStage, DeliverableStatus, Manager } from './types/creatorops';
-import { loadAgencyData, saveAgencyData } from './lib/store';
-import { api } from './lib/api';
-import { CloudSyncEngine, decodeTokenToWorkspace } from './lib/cloudSync';
+import { api, ApiError } from './lib/api';
 import { useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
@@ -12,11 +10,11 @@ import { UnifiedCalendar } from './components/UnifiedCalendar';
 import { ProposalCalculator } from './components/ProposalCalculator';
 import { CreatorRoster } from './components/CreatorRoster';
 import { RevenueDashboard } from './components/RevenueDashboard';
-import { 
-  AddCreatorModal, 
-  AddDealModal, 
-  AddDeliverableModal, 
-  EmailDigestModal 
+import {
+  AddCreatorModal,
+  AddDealModal,
+  AddDeliverableModal,
+  EmailDigestModal
 } from './components/Modals';
 import { CreatorInvoiceModal } from './components/CreatorInvoiceModal';
 import { AuthModal } from './components/AuthModal';
@@ -24,20 +22,27 @@ import { AuthPage } from './components/AuthPage';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { SyncModal } from './components/SyncModal';
 
-export const App: React.FC = () => {
-  const { user, agency: authAgency, isLoading } = useAuth();
+// How often an open, visible tab re-reads the workspace, so a change made on
+// the phone shows up on the laptop without a reload.
+const REFRESH_MS = 30_000;
 
-  const [agency, setAgency] = useState<Agency>(() => loadAgencyData());
+const FullScreenMessage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="flex min-h-screen items-center justify-center bg-bg px-6 text-center">
+    <div className="max-w-sm text-[13.5px] text-ink-muted">{children}</div>
+  </div>
+);
+
+export const App: React.FC = () => {
+  const { user, agency: authAgency, isLoading, connectionError, retry } = useAuth();
+
+  // The server is the only copy of the data. Nothing is kept in the browser.
+  const [agency, setAgency] = useState<Agency | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
+  const pendingWrites = useRef(0);
+
   const [activeTab, setActiveTab] = useState<any>('deals');
-  const [activeManager, setActiveManager] = useState<Manager>(() => agency.managers[0] || {
-    id: 'mgr_jordan',
-    agencyId: 'agency_unseen_hours_1',
-    name: 'Jordan Miller',
-    email: 'admin@unseenhours.com',
-    avatarUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=250&q=80',
-    role: 'Agency Owner / Talent Director'
-  });
-  const [searchQuery, setSearchQuery] = useState('');
+  const [activeManager, setActiveManager] = useState<Manager | null>(null);
 
   // Mobile Drawer State
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -54,83 +59,120 @@ export const App: React.FC = () => {
   const [selectedInvoiceCreatorId, setSelectedInvoiceCreatorId] = useState<string>('');
   const [selectedInvoiceDealId, setSelectedInvoiceDealId] = useState<string | undefined>();
 
-  // Auto-detect 1-Click Sync Link URL parameter (e.g. ?syncToken=...)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('syncToken');
-    if (token) {
-      const decoded = decodeTokenToWorkspace(token);
-      if (decoded && decoded.agency) {
-        setAgency(decoded.agency);
-        saveAgencyData(decoded.agency);
-        if (decoded.agency.managers && decoded.agency.managers.length > 0) {
-          setActiveManager(decoded.agency.managers[0]);
-        }
-        window.history.replaceState({}, document.title, window.location.pathname);
-      }
-    }
+  const showNotice = useCallback((tone: 'error' | 'ok', text: string) => {
+    setNotice({ tone, text });
+    window.setTimeout(() => setNotice(n => (n?.text === text ? null : n)), tone === 'error' ? 7000 : 3000);
   }, []);
 
-  // Sync with Backend or Cloud Vault on mount or when user changes
-  const fetchLiveWorkspace = async () => {
-    if (!user) return;
+  const refresh = useCallback(async () => {
     try {
-      // 1. Try Backend API first
-      const liveData = await api.getAgencyWorkspace();
-      if (liveData && liveData.deals) {
-        setAgency(liveData);
-        if (liveData.managers && liveData.managers.length > 0) {
-          setActiveManager(liveData.managers[0]);
-        }
-        return;
-      }
+      const data = await api.getAgencyWorkspace();
+      // Don't overwrite the screen while a save is still in flight.
+      if (pendingWrites.current === 0) setAgency(data);
+      setLoadError(null);
+      setActiveManager(prev => data.managers.find(m => m.id === prev?.id) ?? data.managers.find(m => m.id === user?.id) ?? data.managers[0] ?? null);
+      return true;
     } catch (err) {
-      console.warn('Backend server offline, checking Cloud Vault sync:', err);
+      if (!(err instanceof ApiError && err.status === 401)) setLoadError((err as Error).message);
+      return false;
     }
-
-    // 2. Try Cross-Device Cloud Sync Engine
-    try {
-      const vaultData = await CloudSyncEngine.findVaultForAccount(user.email);
-      if (vaultData && vaultData.agency) {
-        setAgency(vaultData.agency);
-        if (vaultData.agency.managers && vaultData.agency.managers.length > 0) {
-          setActiveManager(vaultData.agency.managers[0]);
-        }
-      }
-    } catch (err) {
-      console.warn('Cloud vault sync check error:', err);
-    }
-  };
+  }, [user?.id]);
 
   useEffect(() => {
-    if (user) {
-      fetchLiveWorkspace();
+    if (!user) {
+      setAgency(null);
+      return;
     }
-  }, [authAgency?.id, user]);
+    refresh();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    const timer = window.setInterval(onVisible, REFRESH_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.clearInterval(timer);
+    };
+  }, [user, authAgency?.id, refresh]);
 
-  // Auto-save state updates to localStorage & Cloud Vault
-  useEffect(() => {
-    if (user) {
-      saveAgencyData(agency);
-      CloudSyncEngine.pushWorkspace(user.email, user, agency);
-    }
-  }, [agency, user]);
+  /**
+   * Shows a change straight away, saves it, and if the server refuses or
+   * can't be reached, says so and reloads the real data. Nothing is ever
+   * "saved locally" without the server knowing.
+   */
+  const save = useCallback(
+    async <T,>(optimistic: ((a: Agency) => Agency) | null, call: () => Promise<T>, after?: (result: T, a: Agency) => Agency): Promise<T | undefined> => {
+      const before = agency;
+      if (optimistic) setAgency(prev => (prev ? optimistic(prev) : prev));
+      pendingWrites.current += 1;
+      try {
+        const result = await call();
+        if (after) setAgency(prev => (prev ? after(result, prev) : prev));
+        return result;
+      } catch (err) {
+        showNotice('error', `Not saved: ${(err as Error).message}`);
+        pendingWrites.current -= 1;
+        // Show what the server really has; if it can't be reached, undo the change on screen.
+        if (!(await refresh()) && optimistic) setAgency(before);
+        pendingWrites.current += 1;
+        return undefined;
+      } finally {
+        pendingWrites.current -= 1;
+      }
+    },
+    [agency, refresh, showNotice]
+  );
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6 font-sans">
-        <div className="flex items-center gap-3">
-          <div className="w-5 h-5 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-bold tracking-wider uppercase text-slate-300">Loading CreatorOps Workspace...</span>
+      <FullScreenMessage>
+        <div className="flex items-center justify-center gap-3">
+          <div className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-accent" />
+          Loading workspace
         </div>
-      </div>
+      </FullScreenMessage>
     );
   }
 
-  // REQUIRE AUTHENTICATION! SHOW LOGIN PAGE IF NOT LOGGED IN
+  if (connectionError) {
+    return (
+      <FullScreenMessage>
+        <p className="text-[15px] font-medium text-ink">{connectionError}</p>
+        <button type="button" onClick={retry} className="btn-primary mt-4 h-9">Try again</button>
+      </FullScreenMessage>
+    );
+  }
+
   if (!user) {
     return <AuthPage />;
   }
+
+  if (!agency) {
+    return (
+      <FullScreenMessage>
+        {loadError ? (
+          <>
+            <p className="text-[15px] font-medium text-ink">{loadError}</p>
+            <button type="button" onClick={refresh} className="btn-primary mt-4 h-9">Try again</button>
+          </>
+        ) : (
+          'Loading workspace'
+        )}
+      </FullScreenMessage>
+    );
+  }
+
+  const canEdit = user.role !== 'viewer';
+  const managerForHeader: Manager = activeManager ?? agency.managers[0] ?? {
+    id: user.id,
+    agencyId: agency.id,
+    name: user.name,
+    email: user.email,
+    avatarUrl: user.avatarUrl || '',
+    role: user.role,
+  };
 
   const overdueDeliverables = agency.deliverables.filter(d => {
     if (d.status === 'Live') return false;
@@ -141,318 +183,134 @@ export const App: React.FC = () => {
   });
 
   const overdueCount = overdueDeliverables.length;
+  const todayStr = () => new Date().toISOString().split('T')[0];
 
-  const handleSaveCreator = async (newCreatorData: Omit<Creator, 'id' | 'createdAt'>) => {
-    const tempId = `c_${Date.now()}`;
-    const creator: Creator = {
-      ...newCreatorData,
-      id: tempId,
-      createdAt: new Date().toISOString()
-    };
+  // --- Creators ---
 
-    setAgency(prev => ({
-      ...prev,
-      creators: [creator, ...prev.creators]
-    }));
-
-    try {
-      const created = await api.createCreator(newCreatorData);
-      setAgency(prev => ({
-        ...prev,
-        creators: prev.creators.map(c => c.id === tempId ? created : c)
-      }));
-    } catch (err) {
-      console.warn('Backend sync failed, saved locally:', err);
-    }
+  const handleSaveCreator = async (data: Omit<Creator, 'id' | 'createdAt'>) => {
+    await save(null, () => api.createCreator(data), (created, a) => ({ ...a, creators: [created, ...a.creators] }));
   };
 
-  const handleUpdateCreator = async (updatedCreator: Creator) => {
-    setAgency(prev => ({
-      ...prev,
-      creators: prev.creators.map(c => c.id === updatedCreator.id ? updatedCreator : c)
-    }));
-
-    try {
-      await api.updateCreator(updatedCreator.id, updatedCreator);
-    } catch (err) {
-      console.warn('Backend sync failed, updated locally:', err);
-    }
+  const handleUpdateCreator = async (updated: Creator) => {
+    await save(
+      a => ({ ...a, creators: a.creators.map(c => (c.id === updated.id ? updated : c)) }),
+      () => api.updateCreator(updated.id, updated),
+      (saved, a) => ({ ...a, creators: a.creators.map(c => (c.id === saved.id ? saved : c)) })
+    );
   };
 
   const handleDeleteCreator = async (creatorId: string) => {
-    setAgency(prev => ({
-      ...prev,
-      creators: prev.creators.filter(c => c.id !== creatorId),
-      deals: prev.deals.map(d => ({
-        ...d,
-        creatorIds: d.creatorIds.filter(id => id !== creatorId)
-      }))
-    }));
-
-    try {
-      await api.deleteCreator(creatorId);
-    } catch (err) {
-      console.warn('Backend sync failed, deleted locally:', err);
-    }
+    await save(
+      a => ({
+        ...a,
+        creators: a.creators.filter(c => c.id !== creatorId),
+        deliverables: a.deliverables.filter(d => d.creatorId !== creatorId),
+        deals: a.deals.map(d => ({ ...d, creatorIds: d.creatorIds.filter(id => id !== creatorId) })),
+      }),
+      () => api.deleteCreator(creatorId)
+    );
   };
 
-  const handleSaveDeal = async (newDealData: Omit<Deal, 'id' | 'createdAt' | 'activityLog'>) => {
-    const tempId = `deal_${Date.now()}`;
-    const deal: Deal = {
-      ...newDealData,
-      id: tempId,
-      notesList: [],
-      activityLog: [
-        {
-          id: `act_${Date.now()}`,
-          date: new Date().toISOString().split('T')[0],
-          author: user.name,
-          text: `Brand deal for ${newDealData.brandName} added by ${user.name}.`
-        }
-      ],
-      createdAt: new Date().toISOString()
-    };
+  // --- Deals ---
 
-    setAgency(prev => ({
-      ...prev,
-      deals: [deal, ...prev.deals]
-    }));
-
-    try {
-      const created = await api.createDeal(newDealData);
-      setAgency(prev => ({
-        ...prev,
-        deals: prev.deals.map(d => d.id === tempId ? created : d)
-      }));
-    } catch (err) {
-      console.warn('Backend sync failed, saved locally:', err);
-    }
+  const handleSaveDeal = async (data: Omit<Deal, 'id' | 'createdAt' | 'activityLog'>) => {
+    await save(null, () => api.createDeal(data), (created, a) => ({ ...a, deals: [created, ...a.deals] }));
   };
 
   const handleUpdateDealStage = async (dealId: string, stage: DealStage) => {
-    setAgency(prev => ({
-      ...prev,
-      deals: prev.deals.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            stage,
-            activityLog: [
-              {
-                id: `act_${Date.now()}`,
-                date: new Date().toISOString().split('T')[0],
-                author: user.name,
-                text: `Pipeline stage moved to "${stage}".`
-              },
-              ...d.activityLog
-            ]
-          };
-        }
-        return d;
-      })
-    }));
-
-    try {
-      await api.updateDeal(dealId, { stage });
-    } catch (err) {
-      console.warn('Backend sync failed, updated locally:', err);
-    }
+    await save(
+      a => ({
+        ...a,
+        deals: a.deals.map(d =>
+          d.id === dealId
+            ? { ...d, stage, activityLog: [{ id: `tmp_${Date.now()}`, date: todayStr(), author: user.name, text: `Stage moved from ${d.stage} to ${stage}` }, ...d.activityLog] }
+            : d
+        ),
+      }),
+      () => api.updateDeal(dealId, { stage }),
+      (saved, a) => ({ ...a, deals: a.deals.map(d => (d.id === saved.id ? saved : d)) })
+    );
   };
 
   const handleAddDealNote = async (dealId: string, noteText: string) => {
-    const tempId = `note_${Date.now()}`;
-    const newNote = {
-      id: tempId,
-      dealId,
-      author: user.name,
-      text: noteText,
-      date: new Date().toISOString().split('T')[0],
-      createdAt: new Date().toISOString()
-    };
-
-    setAgency(prev => ({
-      ...prev,
-      deals: prev.deals.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            notesList: [newNote, ...(d.notesList || [])]
-          };
-        }
-        return d;
-      })
+    await save(null, () => api.addDealNote(dealId, noteText), (created, a) => ({
+      ...a,
+      deals: a.deals.map(d => (d.id === dealId ? { ...d, notesList: [created, ...(d.notesList || [])] } : d)),
     }));
-
-    try {
-      const created = await api.addDealNote(dealId, noteText);
-      setAgency(prev => ({
-        ...prev,
-        deals: prev.deals.map(d => {
-          if (d.id === dealId) {
-            return {
-              ...d,
-              notesList: (d.notesList || []).map(n => n.id === tempId ? created : n)
-            };
-          }
-          return d;
-        })
-      }));
-    } catch (err) {
-      console.warn('Backend sync failed, saved locally:', err);
-    }
   };
 
   const handleDeleteDealNote = async (dealId: string, noteId: string) => {
-    setAgency(prev => ({
-      ...prev,
-      deals: prev.deals.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            notesList: (d.notesList || []).filter(n => n.id !== noteId)
-          };
-        }
-        return d;
-      })
-    }));
-
-    try {
-      await api.deleteDealNote(dealId, noteId);
-    } catch (err) {
-      console.warn('Backend sync failed, deleted locally:', err);
-    }
+    await save(
+      a => ({ ...a, deals: a.deals.map(d => (d.id === dealId ? { ...d, notesList: (d.notesList || []).filter(n => n.id !== noteId) } : d)) }),
+      () => api.deleteDealNote(dealId, noteId)
+    );
   };
 
-  const handleAddActivityLog = (dealId: string, text: string, author: string) => {
-    setAgency(prev => ({
-      ...prev,
-      deals: prev.deals.map(d => {
-        if (d.id === dealId) {
-          return {
-            ...d,
-            activityLog: [
-              { id: `act_${Date.now()}`, date: new Date().toISOString().split('T')[0], author, text },
-              ...d.activityLog
-            ]
-          };
-        }
-        return d;
-      })
+  const handleAddActivityLog = async (dealId: string, text: string) => {
+    await save(null, () => api.addDealActivity(dealId, text), (entry, a) => ({
+      ...a,
+      deals: a.deals.map(d => (d.id === dealId ? { ...d, activityLog: [entry, ...d.activityLog] } : d)),
     }));
   };
 
   const handleDeleteDeal = async (dealId: string) => {
-    setAgency(prev => ({
-      ...prev,
-      deals: prev.deals.filter(d => d.id !== dealId),
-      deliverables: prev.deliverables.filter(del => del.dealId !== dealId)
-    }));
-
-    try {
-      await api.deleteDeal(dealId);
-    } catch (err) {
-      console.warn('Backend sync failed, deleted locally:', err);
-    }
+    await save(
+      a => ({ ...a, deals: a.deals.filter(d => d.id !== dealId), deliverables: a.deliverables.filter(del => del.dealId !== dealId) }),
+      () => api.deleteDeal(dealId)
+    );
   };
 
-  const handleSaveDeliverable = async (newDelivData: Omit<Deliverable, 'id' | 'createdAt' | 'finalMetrics'>) => {
-    const tempId = `deliv_${Date.now()}`;
-    const deliverable: Deliverable = {
-      ...newDelivData,
-      id: tempId,
-      finalMetrics: { views: 0, likes: 0, comments: 0, source: 'manual' },
-      createdAt: new Date().toISOString()
-    };
+  // --- Deliverables ---
 
-    setAgency(prev => ({
-      ...prev,
-      deliverables: [deliverable, ...prev.deliverables]
-    }));
+  const replaceDeliverable = (saved: Deliverable, a: Agency): Agency => ({
+    ...a,
+    deliverables: a.deliverables.map(d => (d.id === saved.id ? saved : d)),
+  });
 
-    try {
-      const created = await api.createDeliverable(newDelivData);
-      setAgency(prev => ({
-        ...prev,
-        deliverables: prev.deliverables.map(d => d.id === tempId ? created : d)
-      }));
-    } catch (err) {
-      console.warn('Backend sync failed, saved locally:', err);
-    }
+  const handleSaveDeliverable = async (data: Omit<Deliverable, 'id' | 'createdAt' | 'finalMetrics'>) => {
+    await save(null, () => api.createDeliverable(data), (created, a) => ({ ...a, deliverables: [created, ...a.deliverables] }));
   };
 
   const handleUpdateDeliverableStatus = async (deliverableId: string, status: DeliverableStatus) => {
-    setAgency(prev => ({
-      ...prev,
-      deliverables: prev.deliverables.map(d => d.id === deliverableId ? { ...d, status } : d)
-    }));
-
-    try {
-      await api.updateDeliverable(deliverableId, { status });
-    } catch (err) {
-      console.warn('Backend sync failed, updated locally:', err);
-    }
+    await save(
+      a => ({ ...a, deliverables: a.deliverables.map(d => (d.id === deliverableId ? { ...d, status } : d)) }),
+      () => api.updateDeliverable(deliverableId, { status }),
+      replaceDeliverable
+    );
   };
 
   const handleDeleteDeliverable = async (delivId: string) => {
-    setAgency(prev => ({
-      ...prev,
-      deliverables: prev.deliverables.filter(d => d.id !== delivId)
-    }));
-
-    try {
-      await api.deleteDeliverable(delivId);
-    } catch (err) {
-      console.warn('Backend sync failed, deleted locally:', err);
-    }
+    await save(a => ({ ...a, deliverables: a.deliverables.filter(d => d.id !== delivId) }), () => api.deleteDeliverable(delivId));
   };
 
   const handleUpdateDeliverableDetails = async (deliverableId: string, dueDate: string, targetLiveDate: string, liveUrl: string) => {
-    setAgency(prev => ({
-      ...prev,
-      deliverables: prev.deliverables.map(d => d.id === deliverableId ? { ...d, dueDate, targetLiveDate, liveUrl } : d)
-    }));
-
-    try {
-      await api.updateDeliverable(deliverableId, { dueDate, targetLiveDate, liveUrl });
-    } catch (err) {
-      console.warn('Backend sync failed, updated locally:', err);
-    }
+    await save(
+      a => ({ ...a, deliverables: a.deliverables.map(d => (d.id === deliverableId ? { ...d, dueDate, targetLiveDate, liveUrl } : d)) }),
+      () => api.updateDeliverable(deliverableId, { dueDate, targetLiveDate, liveUrl }),
+      replaceDeliverable
+    );
   };
 
   const handleUpdateDeliverableMetrics = async (deliverableId: string, views: number, likes: number, comments: number) => {
-    const finalMetrics = {
-      views,
-      likes,
-      comments,
-      source: 'api' as const,
-      lastFetchedAt: new Date().toISOString()
-    };
-
-    setAgency(prev => ({
-      ...prev,
-      deliverables: prev.deliverables.map(d => d.id === deliverableId ? { ...d, finalMetrics } : d)
-    }));
-
-    try {
-      await api.updateDeliverable(deliverableId, { finalMetrics });
-    } catch (err) {
-      console.warn('Backend sync failed, updated locally:', err);
-    }
+    const finalMetrics = { views, likes, comments, source: 'api' as const, lastFetchedAt: new Date().toISOString() };
+    await save(
+      a => ({ ...a, deliverables: a.deliverables.map(d => (d.id === deliverableId ? { ...d, finalMetrics } : d)) }),
+      () => api.updateDeliverable(deliverableId, { finalMetrics }),
+      replaceDeliverable
+    );
   };
 
-  const getTabTitle = (): string => {
-    switch (activeTab) {
-      case 'dashboard': return 'Agency Executive Dashboard';
-      case 'deals': return 'Brand Deals Kanban Pipeline';
-      case 'calendar': return 'Unified Roster & Target Live Calendar';
-      case 'calculator': return 'Creator Rate Card & Package Proposal Calculator';
-      case 'creators': return 'Creator Roster Directory';
-      case 'revenue': return 'Revenue & Agency Commission Analytics';
-      default: return 'CreatorOps';
-    }
+  const PAGE_COPY: Record<string, { title: string; subtitle: string }> = {
+    dashboard: { title: 'Overview', subtitle: 'What is late, what goes live next, and who is on the roster.' },
+    deals: { title: 'Deals', subtitle: 'Every brand deal from first email to payment.' },
+    calendar: { title: 'Calendar', subtitle: 'Target live dates for sponsored and organic posts.' },
+    calculator: { title: 'Rate calculator', subtitle: 'Build a package quote and turn it into a deal.' },
+    creators: { title: 'Roster', subtitle: 'Rate cards, deals and payouts for each creator.' },
+    revenue: { title: 'Revenue', subtitle: 'Deal value, agency cut and creator payouts.' },
   };
+  const page = PAGE_COPY[activeTab] || { title: 'CreatorOps', subtitle: '' };
 
-  const currentAgencyName = authAgency?.name || agency.name;
+  const currentAgencyName = agency.name || authAgency?.name || '';
 
   return (
     <div className="flex h-screen bg-bg text-ink overflow-hidden font-sans">
@@ -469,12 +327,11 @@ export const App: React.FC = () => {
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
-          title={getTabTitle()}
+          title={page.title}
+          subtitle={page.subtitle}
           managers={agency.managers}
-          activeManager={activeManager}
+          activeManager={managerForHeader}
           setActiveManager={setActiveManager}
-          searchQuery={searchQuery}
-          setSearchQuery={setSearchQuery}
           openAuthModal={() => setIsAuthModalOpen(true)}
           openAccountSettingsModal={() => setIsAccountSettingsModalOpen(true)}
           openMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
@@ -483,7 +340,7 @@ export const App: React.FC = () => {
           overdueCount={overdueCount}
         />
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50/50">
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
           {activeTab === 'dashboard' && (
             <DashboardWidgets
               agency={agency}
@@ -499,7 +356,6 @@ export const App: React.FC = () => {
           {activeTab === 'deals' && (
             <KanbanBoard
               agency={agency}
-              searchQuery={searchQuery}
               onUpdateDealStage={handleUpdateDealStage}
               onAddDealNote={handleAddDealNote}
               onDeleteDealNote={handleDeleteDealNote}
@@ -604,6 +460,19 @@ export const App: React.FC = () => {
         agency={agency}
         initialCreatorId={selectedInvoiceCreatorId}
         initialDealId={selectedInvoiceDealId}
+        canEdit={canEdit}
+        onSaveCreatorBilling={async (creator) => {
+          await handleUpdateCreator(creator);
+        }}
+        onSaveAgencyBilling={async (billing) => {
+          await save(
+            a => ({ ...a, billing }),
+            () => api.updateAgency({ billing })
+          );
+        }}
+        onInvoicePrinted={(dealId, invoiceNo) => {
+          if (canEdit && dealId) handleAddActivityLog(dealId, `Invoice ${invoiceNo} printed`);
+        }}
       />
 
       <AuthModal
@@ -615,14 +484,24 @@ export const App: React.FC = () => {
         isOpen={isAccountSettingsModalOpen}
         onClose={() => setIsAccountSettingsModalOpen(false)}
         managers={agency.managers}
-        onRefreshWorkspace={fetchLiveWorkspace}
+        onRefreshWorkspace={refresh}
       />
 
       <SyncModal
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
-        onRefreshWorkspace={fetchLiveWorkspace}
       />
+
+      {notice && (
+        <div
+          role={notice.tone === 'error' ? 'alert' : 'status'}
+          className={`fixed bottom-4 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-lg border px-4 py-3 text-[13px] shadow-lg print:hidden ${
+            notice.tone === 'error' ? 'border-warn-border bg-warn-bg text-warn' : 'border-success-border bg-success-bg text-success'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
     </div>
   );
 };

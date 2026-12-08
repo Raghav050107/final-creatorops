@@ -1,5 +1,18 @@
 import type { Deliverable, Creator, Deal } from '../types/creatorops';
 
+// All-day events end on the following day: the end date is exclusive in both
+// iCalendar and Google Calendar, so start == end means a zero-length event.
+const compactDate = (d: Date) => `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, '0')}${String(d.getUTCDate()).padStart(2, '0')}`;
+function dayRange(dateStr: string): [string, string] | null {
+  const d = new Date(`${dateStr.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return null;
+  const next = new Date(d.getTime() + 86_400_000);
+  return [compactDate(d), compactDate(next)];
+}
+
+// RFC 5545 text escaping, so commas, semicolons and line breaks in titles don't break the file.
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+
 export function createGoogleCalendarEventUrl(
   deliverable: Deliverable,
   creator?: Creator,
@@ -15,10 +28,8 @@ export function createGoogleCalendarEventUrl(
     `Managed via CreatorOps Agency Hub`
   );
 
-  const dateStr = deliverable.targetLiveDate || deliverable.dueDate;
-  // Format YYYYMMDD
-  const formattedDate = dateStr.replace(/-/g, '');
-  const dates = `${formattedDate}/${formattedDate}`;
+  const range = dayRange(deliverable.targetLiveDate || deliverable.dueDate);
+  const dates = range ? `${range[0]}/${range[1]}` : '';
 
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&details=${details}&dates=${dates}`;
 }
@@ -41,16 +52,17 @@ export function generateICSFeedContent(
   deliverables.forEach(deliv => {
     const creator = creators.find(c => c.id === deliv.creatorId);
     const deal = deals.find(d => d.id === deliv.dealId);
-    const dateStr = (deliv.targetLiveDate || deliv.dueDate).replace(/-/g, '');
+    const range = dayRange(deliv.targetLiveDate || deliv.dueDate);
+    if (!range) return;
 
     ics.push(
       'BEGIN:VEVENT',
       `UID:deliv_${deliv.id}@creatorops.agency`,
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
-      `DTSTART;VALUE=DATE:${dateStr}`,
-      `DTEND;VALUE=DATE:${dateStr}`,
-      `SUMMARY:[${deliv.platform}] ${deliv.title} - ${creator?.name || 'Creator'}`,
-      `DESCRIPTION:Brand: ${deal?.brandName || 'Organic Solo'}\\nCreator: ${creator?.name || 'N/A'}\\nStatus: ${deliv.status}`,
+      `DTSTART;VALUE=DATE:${range[0]}`,
+      `DTEND;VALUE=DATE:${range[1]}`,
+      `SUMMARY:${esc(`[${deliv.platform}] ${deliv.title} - ${creator?.name || 'Creator'}`)}`,
+      `DESCRIPTION:${esc(`Brand: ${deal?.brandName || 'Organic'}\nCreator: ${creator?.name || 'N/A'}\nStatus: ${deliv.status}`)}`,
       `STATUS:${deliv.status === 'Live' ? 'CONFIRMED' : 'TENTATIVE'}`,
       'END:VEVENT'
     );
@@ -74,4 +86,5 @@ export function downloadICSFile(
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

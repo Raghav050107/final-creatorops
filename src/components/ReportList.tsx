@@ -33,7 +33,7 @@ export const ReportList: React.FC<ReportListProps> = ({
     <div className="space-y-6">
       <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex items-center justify-between">
         <div>
-          <h3 className="text-sm font-bold text-ink">Shareable Brand Campaign Reports ({agency.reports.length})</h3>
+          <h3 className="display text-[22px] leading-tight text-ink">Shareable Brand Campaign Reports ({agency.reports.length})</h3>
           <p className="text-xs text-ink-muted">Auto-generate clean public report links for brand clients upon campaign completion.</p>
         </div>
       </div>
@@ -48,7 +48,7 @@ export const ReportList: React.FC<ReportListProps> = ({
             <div key={report.id} className="bg-surface p-5 rounded-xl border border-border shadow-card space-y-4 hover:shadow-modal transition-all">
               <div className="flex items-start justify-between">
                 <div>
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-accent bg-indigo-50 px-2 py-0.5 rounded">
+                  <span className="text-[10px] font-bold text-accent bg-indigo-50 px-2 py-0.5 rounded">
                     Public Report
                   </span>
                   <h4 className="text-sm font-bold text-ink mt-1.5">{deal?.brandName} Campaign</h4>
@@ -94,7 +94,7 @@ export const ReportList: React.FC<ReportListProps> = ({
       </div>
 
       <div className="bg-surface p-5 rounded-xl border border-border shadow-card space-y-4">
-        <h3 className="text-xs font-bold text-ink uppercase tracking-wider">Generate Report for Completed Deals</h3>
+        <h3 className="text-xs font-bold text-ink">Generate Report for Completed Deals</h3>
         <div className="space-y-2">
           {completedDeals.map((deal) => {
             const hasReport = agency.reports.some(r => r.dealId === deal.id);

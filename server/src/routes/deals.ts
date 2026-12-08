@@ -2,195 +2,167 @@ import { Router } from 'express';
 import type { Response } from 'express';
 import { db } from '../db';
 import { requireAuth, requireOwnerOrManager, type AuthenticatedRequest } from '../auth';
-import type { Deal, DealNote } from '../types';
+import { DEAL_STAGES, HttpError, newId, parse, PAYMENT_STATUSES, v } from '../validate';
+import type { DatabaseSchema, Deal, DealNote } from '../types';
 
 export const dealsRouter = Router();
 
-// GET all deals for current agency
-dealsRouter.get('/', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
-  const agencyId = req.user!.agencyId;
-  res.json(db.getAgencyDeals(agencyId));
+const dealSpec = {
+  brandName: v.string({ max: 120 }),
+  brandContact: v.optional(v.string({ max: 200 })),
+  value: v.number({ min: 0, max: 1e12 }),
+  currency: v.optional(v.oneOf(['INR', 'USD', 'EUR', 'GBP'] as const)),
+  commissionPct: v.optional(v.number({ min: 0, max: 100 })),
+  unseenHoursCutPct: v.optional(v.number({ min: 0, max: 100 })),
+  stage: v.optional(v.oneOf(DEAL_STAGES)),
+  targetLiveDate: v.optional(v.date()),
+  invoiceSentDate: v.optional(v.date()),
+  paymentDueDate: v.optional(v.date()),
+  paymentStatus: v.optional(v.oneOf(PAYMENT_STATUSES)),
+  creatorIds: v.optional(v.array(v.id(), { max: 50 })),
+  notes: v.optional(v.string({ max: 5000 })),
+};
+
+// Creator ids must belong to the same agency. Without this check a deal could
+// point at another agency's creator, and the public report would show that
+// creator's profile to anyone with the link.
+function assertOwnCreators(data: DatabaseSchema, agencyId: string, ids: string[] | undefined) {
+  for (const id of ids ?? []) {
+    if (!data.creators.some(c => c.id === id && c.agencyId === agencyId)) throw new HttpError(400, `Creator ${id} not found`);
+  }
+}
+
+const today = () => new Date().toISOString().split('T')[0];
+const noteDate = () =>
+  new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+const findDeal = (data: DatabaseSchema, id: string, agencyId: string) => {
+  const deal = data.deals.find(d => d.id === id && d.agencyId === agencyId);
+  if (!deal) throw new HttpError(404, 'Deal not found');
+  return deal;
+};
+
+const withNotes = (agencyId: string, id: string) => db.getAgencyDeals(agencyId).find(d => d.id === id);
+
+dealsRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  res.json(db.getAgencyDeals(req.user!.agencyId));
 });
 
-// POST create brand deal
-dealsRouter.post('/', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+dealsRouter.post('/', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const { 
-    brandName, 
-    brandContact, 
-    value, 
-    currency, 
-    commissionPct, 
-    unseenHoursCutPct,
-    stage, 
-    targetLiveDate,
-    creatorIds,
-    paymentStatus,
-    paymentDueDate,
-    invoiceSentDate,
-    initialNote
-  } = req.body;
+  const body = parse(req.body, { ...dealSpec, initialNote: v.optional(v.string({ max: 5000 })) });
+  const author = req.user!.name;
+  const commissionPct = body.commissionPct ?? 15;
 
-  if (!brandName || value === undefined) {
-    res.status(400).json({ error: 'Brand name and commercial value are required' });
-    return;
-  }
-
-  const dealId = `deal_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-  const authorName = req.user?.name || 'Agency Manager';
-
-  const newDeal: Deal = {
-    id: dealId,
+  const deal: Deal = {
+    id: newId('deal'),
     agencyId,
-    brandName: brandName.trim(),
-    brandContact: brandContact || 'brand@partner.com',
-    value: Number(value),
-    currency: currency || 'INR',
-    commissionPct: commissionPct !== undefined ? Number(commissionPct) : 15,
-    unseenHoursCutPct: unseenHoursCutPct !== undefined ? Number(unseenHoursCutPct) : (commissionPct || 15),
-    stage: stage || 'Inbound',
-    targetLiveDate: targetLiveDate || undefined,
-    invoiceSentDate: invoiceSentDate || undefined,
-    paymentDueDate: paymentDueDate || undefined,
-    paymentStatus: paymentStatus || 'Invoice Pending',
-    creatorIds: Array.isArray(creatorIds) ? creatorIds : [],
-    activityLog: [
-      {
-        id: `act_${Date.now()}`,
-        date: new Date().toISOString().split('T')[0],
-        author: authorName,
-        text: `Deal created for ${brandName} at ${value} INR`
-      }
-    ],
-    createdAt: new Date().toISOString()
+    brandName: body.brandName,
+    brandContact: body.brandContact ?? '',
+    value: body.value,
+    currency: body.currency ?? 'INR',
+    commissionPct,
+    unseenHoursCutPct: body.unseenHoursCutPct ?? commissionPct,
+    stage: body.stage ?? 'Inbound',
+    targetLiveDate: body.targetLiveDate,
+    invoiceSentDate: body.invoiceSentDate,
+    paymentDueDate: body.paymentDueDate,
+    paymentStatus: body.paymentStatus ?? 'Invoice Pending',
+    creatorIds: body.creatorIds ?? [],
+    notes: body.notes,
+    activityLog: [{ id: newId('act'), date: today(), author, text: `Deal created for ${body.brandName} at ${body.value} ${body.currency ?? 'INR'}` }],
+    createdAt: new Date().toISOString(),
   };
 
-  db.mutate(data => {
-    data.deals.unshift(newDeal);
-    if (initialNote && typeof initialNote === 'string' && initialNote.trim()) {
-      data.dealNotes.unshift({
-        id: `note_${Date.now()}`,
-        dealId,
-        agencyId,
-        date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-        author: authorName,
-        text: initialNote.trim(),
-        createdAt: new Date().toISOString()
-      });
+  await db.mutate(data => {
+    assertOwnCreators(data, agencyId, deal.creatorIds);
+    data.deals.unshift(deal);
+    if (body.initialNote) {
+      data.dealNotes.unshift({ id: newId('note'), dealId: deal.id, agencyId, date: noteDate(), author, text: body.initialNote, createdAt: new Date().toISOString() });
     }
   });
-
-  const fullDeals = db.getAgencyDeals(agencyId);
-  const created = fullDeals.find(d => d.id === dealId) || newDeal;
-  res.status(201).json(created);
+  res.status(201).json(withNotes(agencyId, deal.id));
 });
 
-// PUT update deal (stage, notes, details, etc.)
-dealsRouter.put('/:id', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+dealsRouter.put('/:id', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const dealId = req.params.id;
+  const body = parse(req.body, dealSpec, { partial: true });
 
-  let updatedDeal: Deal | null = null;
-  db.mutate(data => {
-    const idx = data.deals.findIndex(d => d.id === dealId && d.agencyId === agencyId);
-    if (idx !== -1) {
-      const oldStage = data.deals[idx].stage;
-      const newStage = req.body.stage;
-
-      const activityLog = [...data.deals[idx].activityLog];
-      if (newStage && newStage !== oldStage) {
-        activityLog.unshift({
-          id: `act_${Date.now()}`,
-          date: new Date().toISOString().split('T')[0],
-          author: req.user?.name || 'Agency Manager',
-          text: `Stage moved from ${oldStage} to ${newStage}`
-        });
+  await db.mutate(data => {
+    const deal = findDeal(data, req.params.id as string, agencyId);
+    assertOwnCreators(data, agencyId, body.creatorIds);
+    if (body.stage && body.stage !== deal.stage) {
+      deal.activityLog.unshift({ id: newId('act'), date: today(), author: req.user!.name, text: `Stage moved from ${deal.stage} to ${body.stage}` });
+    }
+    for (const [k, val] of Object.entries(body)) {
+      if (val === undefined) {
+        if (k === 'brandName' || k === 'value' || k === 'stage' || k === 'creatorIds' || k === 'commissionPct' || k === 'currency') continue;
+        delete (deal as any)[k];
+      } else {
+        (deal as any)[k] = val;
       }
-
-      data.deals[idx] = {
-        ...data.deals[idx],
-        ...req.body,
-        activityLog,
-        id: dealId,
-        agencyId
-      };
-      updatedDeal = data.deals[idx];
     }
   });
-
-  if (!updatedDeal) {
-    res.status(404).json({ error: 'Deal not found' });
-    return;
-  }
-
-  const fullDeals = db.getAgencyDeals(agencyId);
-  res.json(fullDeals.find(d => d.id === dealId) || updatedDeal);
+  res.json(withNotes(agencyId, req.params.id as string));
 });
 
-// DELETE deal
-dealsRouter.delete('/:id', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+dealsRouter.delete('/:id', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const dealId = req.params.id;
-
-  db.mutate(data => {
-    data.deals = data.deals.filter(d => !(d.id === dealId && d.agencyId === agencyId));
-    data.dealNotes = data.dealNotes.filter(n => !(n.dealId === dealId && n.agencyId === agencyId));
-    data.deliverables = data.deliverables.filter(del => !(del.dealId === dealId && del.agencyId === agencyId));
+  const id = req.params.id as string;
+  await db.mutate(data => {
+    findDeal(data, id, agencyId);
+    data.deals = data.deals.filter(d => !(d.id === id && d.agencyId === agencyId));
+    data.dealNotes = data.dealNotes.filter(n => !(n.dealId === id && n.agencyId === agencyId));
+    data.deliverables = data.deliverables.filter(d => !(d.dealId === id && d.agencyId === agencyId));
+    // Public report links for a deleted deal stop working.
+    data.reports = data.reports.filter(r => !(r.dealId === id && r.agencyId === agencyId));
   });
-
-  res.json({ message: 'Deal deleted successfully' });
+  res.json({ message: 'Deal deleted' });
 });
 
-// --- DEAL NOTES SUB-RESOURCES (SEPARATED NOTE ENTRY BOXES) ---
-
-// GET all notes for a specific deal
-dealsRouter.get('/:id/notes', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
-  const agencyId = req.user!.agencyId;
-  const dealId = req.params.id;
-
-  const notes = db.getRaw().dealNotes
-    .filter(n => n.dealId === dealId && n.agencyId === agencyId)
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-
-  res.json(notes);
+// Adds a line to the deal's activity history (e.g. "Invoice printed").
+dealsRouter.post('/:id/activity', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const { text } = parse(req.body, { text: v.string({ max: 500 }) });
+  const entry = { id: newId('act'), date: today(), author: req.user!.name, text };
+  await db.mutate(data => {
+    findDeal(data, req.params.id as string, req.user!.agencyId).activityLog.unshift(entry);
+  });
+  res.status(201).json(entry);
 });
 
-// POST add a new note entry box for a deal
-dealsRouter.post('/:id/notes', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
+// --- Deal notes ---
+
+dealsRouter.get('/:id/notes', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const dealId = req.params.id;
-  const { text } = req.body;
+  findDeal(db.getRaw(), req.params.id as string, agencyId);
+  res.json(withNotes(agencyId, req.params.id as string)?.notesList ?? []);
+});
 
-  if (!text || typeof text !== 'string' || !text.trim()) {
-    res.status(400).json({ error: 'Note text cannot be empty' });
-    return;
-  }
-
-  const newNote: DealNote = {
-    id: `note_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-    dealId,
+dealsRouter.post('/:id/notes', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const agencyId = req.user!.agencyId;
+  const { text } = parse(req.body, { text: v.string({ max: 5000 }) });
+  const note: DealNote = {
+    id: newId('note'),
+    dealId: req.params.id as string,
     agencyId,
-    date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-    author: req.user?.name || 'Agency Manager',
-    text: text.trim(),
-    createdAt: new Date().toISOString()
+    date: noteDate(),
+    author: req.user!.name,
+    text,
+    createdAt: new Date().toISOString(),
   };
-
-  db.mutate(data => {
-    data.dealNotes.unshift(newNote);
+  await db.mutate(data => {
+    findDeal(data, note.dealId, agencyId);
+    data.dealNotes.unshift(note);
   });
-
-  res.status(201).json(newNote);
+  res.status(201).json(note);
 });
 
-// DELETE a specific note entry box
-dealsRouter.delete('/:dealId/notes/:noteId', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
+dealsRouter.delete('/:dealId/notes/:noteId', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const { dealId, noteId } = req.params;
-
-  db.mutate(data => {
+  const { dealId, noteId } = req.params as { dealId: string; noteId: string };
+  await db.mutate(data => {
+    if (!data.dealNotes.some(n => n.id === noteId && n.dealId === dealId && n.agencyId === agencyId)) throw new HttpError(404, 'Note not found');
     data.dealNotes = data.dealNotes.filter(n => !(n.id === noteId && n.dealId === dealId && n.agencyId === agencyId));
   });
-
-  res.json({ message: 'Note entry deleted' });
+  res.json({ message: 'Note deleted' });
 });

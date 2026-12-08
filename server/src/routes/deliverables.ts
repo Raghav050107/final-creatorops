@@ -2,89 +2,95 @@ import { Router } from 'express';
 import type { Response } from 'express';
 import { db } from '../db';
 import { requireAuth, requireOwnerOrManager, type AuthenticatedRequest } from '../auth';
-import type { Deliverable } from '../types';
+import { CATEGORIES, DELIVERABLE_STATUSES, DELIVERABLE_TYPES, HttpError, newId, parse, PLATFORMS, v } from '../validate';
+import type { DatabaseSchema, Deliverable } from '../types';
 
 export const deliverablesRouter = Router();
 
-// GET all deliverables for current agency
-deliverablesRouter.get('/', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
-  const agencyId = req.user!.agencyId;
-  res.json(db.getAgencyDeliverables(agencyId));
+const count = v.optional(v.number({ min: 0, max: 1e13, integer: true }));
+const deliverableSpec = {
+  dealId: v.optional(v.id()),
+  creatorId: v.id(),
+  category: v.optional(v.oneOf(CATEGORIES)),
+  title: v.string({ max: 200 }),
+  type: v.optional(v.oneOf(DELIVERABLE_TYPES)),
+  platform: v.optional(v.oneOf(PLATFORMS)),
+  dueDate: v.date(),
+  targetLiveDate: v.optional(v.date()),
+  status: v.optional(v.oneOf(DELIVERABLE_STATUSES)),
+  liveUrl: v.optional(v.url()),
+  finalMetrics: v.optional(
+    v.object({ views: count, likes: count, comments: count, lastFetchedAt: v.optional(v.date()), source: v.optional(v.oneOf(['manual', 'api'] as const)) })
+  ),
+};
+
+// The creator and deal must belong to the caller's agency.
+function assertRefs(data: DatabaseSchema, agencyId: string, creatorId?: string, dealId?: string) {
+  if (creatorId && !data.creators.some(c => c.id === creatorId && c.agencyId === agencyId)) throw new HttpError(400, 'Creator not found');
+  if (dealId && !data.deals.some(d => d.id === dealId && d.agencyId === agencyId)) throw new HttpError(400, 'Deal not found');
+}
+
+deliverablesRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  res.json(db.getAgencyDeliverables(req.user!.agencyId));
 });
 
-// POST schedule new deliverable
-deliverablesRouter.post('/', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+deliverablesRouter.post('/', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const { dealId, creatorId, category, title, type, platform, dueDate, targetLiveDate, status } = req.body;
-
-  if (!creatorId || !title || !dueDate) {
-    res.status(400).json({ error: 'Creator, title, and due date are required' });
-    return;
-  }
-
-  const newDeliverable: Deliverable = {
-    id: `deliv_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+  const body = parse(req.body, deliverableSpec);
+  const m: Partial<Deliverable["finalMetrics"]> = body.finalMetrics ?? {};
+  const deliverable: Deliverable = {
+    id: newId('deliv'),
     agencyId,
-    dealId: dealId || undefined,
-    creatorId,
-    category: category || 'sponsored',
-    title: title.trim(),
-    type: type || 'video',
-    platform: platform || 'YouTube',
-    dueDate,
-    targetLiveDate: targetLiveDate || dueDate,
-    status: status || 'Draft',
-    finalMetrics: {
-      views: 0,
-      likes: 0,
-      comments: 0,
-      source: 'manual'
-    },
-    createdAt: new Date().toISOString()
+    dealId: body.dealId,
+    creatorId: body.creatorId,
+    category: body.category ?? 'sponsored',
+    title: body.title,
+    type: body.type ?? 'video',
+    platform: body.platform ?? 'YouTube',
+    dueDate: body.dueDate,
+    targetLiveDate: body.targetLiveDate ?? body.dueDate,
+    status: body.status ?? 'Draft',
+    liveUrl: body.liveUrl,
+    finalMetrics: { views: m.views ?? 0, likes: m.likes ?? 0, comments: m.comments ?? 0, source: m.source ?? 'manual' },
+    createdAt: new Date().toISOString(),
   };
-
-  db.mutate(data => {
-    data.deliverables.unshift(newDeliverable);
+  await db.mutate(data => {
+    assertRefs(data, agencyId, deliverable.creatorId, deliverable.dealId);
+    data.deliverables.unshift(deliverable);
   });
-
-  res.status(201).json(newDeliverable);
+  res.status(201).json(deliverable);
 });
 
-// PUT update deliverable (status, dates, metrics, liveUrl)
-deliverablesRouter.put('/:id', requireAuth, (req: AuthenticatedRequest, res: Response): void => {
+deliverablesRouter.put('/:id', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const deliverableId = req.params.id;
-
-  let updatedDeliv: Deliverable | null = null;
-  db.mutate(data => {
-    const idx = data.deliverables.findIndex(d => d.id === deliverableId && d.agencyId === agencyId);
-    if (idx !== -1) {
-      data.deliverables[idx] = {
-        ...data.deliverables[idx],
-        ...req.body,
-        id: deliverableId,
-        agencyId
-      };
-      updatedDeliv = data.deliverables[idx];
+  const body = parse(req.body, deliverableSpec, { partial: true });
+  const updated = await db.mutate(data => {
+    const d = data.deliverables.find(x => x.id === req.params.id && x.agencyId === agencyId);
+    if (!d) throw new HttpError(404, 'Deliverable not found');
+    assertRefs(data, agencyId, body.creatorId, body.dealId);
+    for (const [k, val] of Object.entries(body)) {
+      if (k === 'finalMetrics') {
+        if (val) {
+          const m = Object.fromEntries(Object.entries(val as object).filter(([, x]) => x !== undefined));
+          d.finalMetrics = { ...d.finalMetrics, ...m };
+        }
+      } else if (val === undefined) {
+        if (k === 'creatorId' || k === 'title' || k === 'dueDate' || k === 'status' || k === 'type' || k === 'platform' || k === 'category') continue;
+        delete (d as any)[k];
+      } else {
+        (d as any)[k] = val;
+      }
     }
+    return d;
   });
-
-  if (!updatedDeliv) {
-    res.status(404).json({ error: 'Deliverable not found' });
-    return;
-  }
-
-  res.json(updatedDeliv);
+  res.json(updated);
 });
 
-// DELETE deliverable
-deliverablesRouter.delete('/:id', requireAuth, requireOwnerOrManager, (req: AuthenticatedRequest, res: Response): void => {
+deliverablesRouter.delete('/:id', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const deliverableId = req.params.id;
-
-  db.mutate(data => {
-    data.deliverables = data.deliverables.filter(d => !(d.id === deliverableId && d.agencyId === agencyId));
+  await db.mutate(data => {
+    if (!data.deliverables.some(d => d.id === req.params.id && d.agencyId === agencyId)) throw new HttpError(404, 'Deliverable not found');
+    data.deliverables = data.deliverables.filter(d => !(d.id === req.params.id && d.agencyId === agencyId));
   });
-
   res.json({ message: 'Deliverable deleted' });
 });

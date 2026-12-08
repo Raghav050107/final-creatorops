@@ -63,7 +63,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
         <div>
           <div className="flex items-center gap-2">
             <Video className="w-5 h-5 text-red-600" />
-            <h3 className="text-sm font-bold text-ink">YouTube Channel Performance Analytics</h3>
+            <h3 className="display text-[22px] leading-tight text-ink">YouTube Channel Performance Analytics</h3>
           </div>
           <p className="text-xs text-ink-muted mt-0.5">
             Real-time channel metrics for <span className="font-semibold text-ink">24 Hours</span>, <span className="font-semibold text-ink">7 Days</span>, and <span className="font-semibold text-ink">30 Days</span> across your roster.
@@ -94,7 +94,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-surface p-4 rounded-xl border border-border shadow-card space-y-1">
-          <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider flex items-center gap-1">
+          <span className="text-[11px] font-bold text-ink-muted flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-indigo-600" />
             Roster 24 Hours Views
           </span>
@@ -103,7 +103,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
         </div>
 
         <div className="bg-surface p-4 rounded-xl border border-border shadow-card space-y-1">
-          <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider flex items-center gap-1">
+          <span className="text-[11px] font-bold text-ink-muted flex items-center gap-1">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
             Roster 7 Days Views
           </span>
@@ -112,7 +112,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
         </div>
 
         <div className="bg-surface p-4 rounded-xl border border-border shadow-card space-y-1">
-          <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider flex items-center gap-1">
+          <span className="text-[11px] font-bold text-ink-muted flex items-center gap-1">
             <Calendar className="w-3.5 h-3.5 text-purple-600" />
             Roster 30 Days Views
           </span>
@@ -181,7 +181,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-gradient-to-br from-indigo-50/70 to-slate-50 p-5 rounded-xl border border-indigo-100 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-accent">
-                <span className="uppercase tracking-wider">24 Hours Performance</span>
+                <span>24 Hours Performance</span>
                 <Clock className="w-4 h-4" />
               </div>
               <p className="text-3xl font-black text-ink font-mono tabular-nums">
@@ -192,7 +192,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
 
             <div className="bg-gradient-to-br from-emerald-50/70 to-slate-50 p-5 rounded-xl border border-emerald-100 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-emerald-700">
-                <span className="uppercase tracking-wider">7 Days Performance</span>
+                <span>7 Days Performance</span>
                 <TrendingUp className="w-4 h-4" />
               </div>
               <p className="text-3xl font-black text-emerald-700 font-mono tabular-nums">
@@ -205,7 +205,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
 
             <div className="bg-gradient-to-br from-purple-50/70 to-slate-50 p-5 rounded-xl border border-purple-100 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-purple-700">
-                <span className="uppercase tracking-wider">30 Days Performance</span>
+                <span>30 Days Performance</span>
                 <Calendar className="w-4 h-4" />
               </div>
               <p className="text-3xl font-black text-purple-700 font-mono tabular-nums">
@@ -216,7 +216,7 @@ export const ChannelAnalytics: React.FC<ChannelAnalyticsProps> = ({
           </div>
 
           <div className="space-y-3 pt-2">
-            <h3 className="text-xs font-bold text-ink uppercase tracking-wider flex items-center gap-1.5">
+            <h3 className="text-xs font-bold text-ink flex items-center gap-1.5">
               <Video className="w-4 h-4 text-red-600" />
               <span>Recent Video Uploads ({currentAnalytics?.recentUploads.length || 0})</span>
             </h3>

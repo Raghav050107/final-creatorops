@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets and local database artefacts
+.env
+.env.*
+!.env.example
+# Live database: holds password hashes and client data. The API seeds a fresh one when it's missing.
+data/creatorops_db.json
+data/*.tmp
+data/*.unreadable-*

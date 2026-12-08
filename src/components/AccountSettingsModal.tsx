@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../lib/api';
-import { resetWorkspaceData } from '../lib/store';
 import type { Manager } from '../types/creatorops';
 import { 
   User, 
@@ -10,7 +9,6 @@ import {
   Check, 
   X, 
   ShieldCheck, 
-  Building2,
   KeyRound,
   Users,
   Edit2,
@@ -39,6 +37,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   // Profile Form
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
+  const [emailPassword, setEmailPassword] = useState('');
+  const emailChanged = email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
   const [profileSuccess, setProfileSuccess] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -78,7 +78,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
     setProfileLoading(true);
 
     try {
-      await updateProfile({ name, email });
+      await updateProfile({ name, email, ...(emailChanged ? { currentPassword: emailPassword } : {}) });
+      setEmailPassword('');
       setProfileSuccess(true);
       if (onRefreshWorkspace) onRefreshWorkspace();
       setTimeout(() => setProfileSuccess(false), 3000);
@@ -94,8 +95,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
     setPasswordError(null);
     setPasswordSuccess(false);
 
-    if (newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters long');
+    if (newPassword.length < 8) {
+      setPasswordError('Use at least 8 characters for the new password.');
       return;
     }
 
@@ -190,7 +191,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   };
 
   const handleDeleteManager = async (managerId: string, managerName: string) => {
-    if (!confirm(`Remove manager ${managerName} from agency?`)) return;
+    if (!confirm(`Remove ${managerName} from the team? They will no longer be able to sign in.`)) return;
     setTeamError(null);
     setTeamSuccess(null);
 
@@ -204,29 +205,32 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
     }
   };
 
-  const handleDeleteAgencyWorkspace = () => {
-    if (confirm(`Are you sure you want to permanently DELETE agency "${agency?.name || 'Unseen Hours'}"?\n\nThis will permanently wipe all creators, rate cards, deals, deliverables, and team managers.`)) {
-      resetWorkspaceData();
-      localStorage.clear();
+  const handleDeleteAgencyWorkspace = async () => {
+    const password = window.prompt(
+      `Delete the ${agency?.name || ''} workspace for everyone?\n\nThis permanently removes every creator, deal, deliverable, report and team member account. It cannot be undone.\n\nEnter your password to confirm:`
+    );
+    if (!password) return;
+    try {
+      await api.deleteWorkspace(password);
       logout();
-      window.location.reload();
+    } catch (err: any) {
+      alert(err?.message || 'The workspace was not deleted.');
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-xl w-full overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Modal Header */}
-        <div className="p-4 border-b border-border flex items-center justify-between bg-slate-900 text-white">
+        <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Building2 className="w-5 h-5 text-accent" />
             <div>
-              <h3 className="text-sm font-bold text-white">Account & Workspace Settings</h3>
-              <p className="text-[10px] text-slate-300">{agency?.name || 'Unseen Hours'}</p>
+              <h3 className="display text-[22px] leading-tight text-ink">Account and workspace</h3>
+              <p className="mt-0.5 text-[13px] text-ink-muted">{agency?.name || 'Unseen Hours'}</p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1 text-slate-400 hover:text-white rounded-lg transition-colors">
+          <button onClick={onClose} className="icon-btn" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -242,7 +246,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             }`}
           >
             <User className="w-3.5 h-3.5" />
-            <span>My Profile</span>
+            <span>Profile</span>
           </button>
 
           <button
@@ -254,7 +258,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
-            <span>Change Password</span>
+            <span>Password</span>
           </button>
 
           <button
@@ -266,7 +270,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>Managers & Agency</span>
+            <span>Team</span>
           </button>
         </div>
 
@@ -279,7 +283,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               {profileSuccess && (
                 <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-600" />
-                  <span>Profile details updated successfully!</span>
+                  <span>Profile saved.</span>
                 </div>
               )}
 
@@ -290,39 +294,54 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">Full Name</label>
+                <label className="mb-1.5 block text-[13px] font-medium text-ink">Name</label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <User className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent font-bold"
+                    className="field pl-9 font-bold"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">Email Address</label>
+                <label className="mb-1.5 block text-[13px] font-medium text-ink">Email</label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Mail className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent font-bold"
+                    className="field pl-9 font-bold"
                   />
                 </div>
               </div>
 
+              {emailChanged && (
+                <div>
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={emailPassword}
+                    onChange={(e) => setEmailPassword(e.target.value)}
+                    className="field"
+                  />
+                  <p className="mt-1.5 text-[12.5px] text-ink-muted">Needed to change the email you sign in with.</p>
+                </div>
+              )}
+
               <div className="p-3 bg-slate-50 border border-border rounded-xl flex items-center justify-between text-xs">
                 <div>
-                  <p className="font-bold text-ink">Role & Permissions</p>
+                  <p className="font-bold text-ink">Role</p>
                   <p className="text-[10px] text-slate-500 capitalize">{user?.role || 'owner'}</p>
                 </div>
-                <span className="px-2.5 py-1 bg-accent/10 text-accent font-extrabold text-[10px] rounded-full uppercase">
+                <span className="px-2.5 py-1 bg-accent/10 text-accent font-extrabold text-[10px] rounded-full">
                   {user?.role || 'Owner'}
                 </span>
               </div>
@@ -331,10 +350,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 <button
                   type="submit"
                   disabled={profileLoading}
-                  className="px-4 py-2 bg-accent hover:bg-accent-hover text-white text-xs font-bold rounded-lg shadow-subtle transition-colors flex items-center gap-1.5"
+                  className="btn-primary h-9"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Save Profile</span>
+                  <span>Save profile</span>
                 </button>
               </div>
             </form>
@@ -346,7 +365,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               {passwordSuccess && (
                 <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-2">
                   <Check className="w-4 h-4 text-emerald-600" />
-                  <span>Password updated successfully!</span>
+                  <span>Password changed.</span>
                 </div>
               )}
 
@@ -357,47 +376,47 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-bold text-ink mb-1">Current Password</label>
+                <label className="mb-1.5 block text-[13px] font-medium text-ink">Current password</label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="password"
                     required
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Enter current password"
-                    className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                    className="field pl-9"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-ink mb-1">New Password</label>
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">New password</label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="password"
                       required
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Min 6 chars"
-                      className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                      placeholder="At least 8 characters"
+                      className="field pl-9"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-ink mb-1">Confirm New Password</label>
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Confirm new password</label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                    <Lock className="w-4 h-4 text-ink-light absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="password"
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                      placeholder="Type it again"
+                      className="field pl-9"
                     />
                   </div>
                 </div>
@@ -407,7 +426,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 <button
                   type="submit"
                   disabled={passwordLoading}
-                  className="px-4 py-2 bg-accent hover:bg-accent-hover text-white text-xs font-bold rounded-lg shadow-subtle transition-colors"
+                  className="btn-primary h-9"
                 >
                   Update Password
                 </button>
@@ -434,7 +453,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               {/* AGENCY NAME EDIT FORM */}
               <form onSubmit={handleUpdateAgencyName} className="p-4 bg-slate-50 rounded-xl border border-border space-y-3">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-ink">Agency Workspace Name</label>
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">Agency name</label>
                   <button
                     type="submit"
                     disabled={teamLoading}
@@ -457,7 +476,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-xs font-extrabold text-ink">Team Managers ({managers.length})</h4>
-                    <p className="text-[10px] text-slate-500">Manage seats, roles, and access credentials.</p>
+                    <p className="text-[12.5px] text-ink-muted">Who can sign in to this workspace.</p>
                   </div>
                   <button
                     type="button"
@@ -468,19 +487,19 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                     className="py-1 px-2.5 bg-slate-900 text-white text-xs font-bold rounded-lg flex items-center gap-1 hover:bg-slate-800"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    <span>Add Manager</span>
+                    <span>Add person</span>
                   </button>
                 </div>
 
                 {/* ADD MANAGER FORM */}
                 {isAddingManager && (
                   <form onSubmit={handleAddNewManager} className="p-4 bg-indigo-50/70 border border-indigo-100 rounded-xl space-y-3">
-                    <h5 className="text-xs font-bold text-indigo-950">Add New Manager Seat</h5>
+                    <h5 className="text-[14px] font-medium text-ink">Add a team member</h5>
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <input
                         type="text"
                         required
-                        placeholder="Manager Name"
+                        placeholder="Name"
                         value={newMgrName}
                         onChange={(e) => setNewMgrName(e.target.value)}
                         className="px-2.5 py-1.5 bg-white border border-border rounded-lg"
@@ -488,7 +507,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                       <input
                         type="email"
                         required
-                        placeholder="Email Address"
+                        placeholder="Email"
                         value={newMgrEmail}
                         onChange={(e) => setNewMgrEmail(e.target.value)}
                         className="px-2.5 py-1.5 bg-white border border-border rounded-lg"
@@ -496,7 +515,8 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                       <input
                         type="password"
                         required
-                        placeholder="Password"
+                        placeholder="Password (8+ characters)"
+                        minLength={8}
                         value={newMgrPassword}
                         onChange={(e) => setNewMgrPassword(e.target.value)}
                         className="px-2.5 py-1.5 bg-white border border-border rounded-lg"
@@ -506,9 +526,9 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                         onChange={(e) => setNewMgrRole(e.target.value)}
                         className="px-2.5 py-1.5 bg-white border border-border rounded-lg font-bold"
                       >
-                        <option value="manager font-bold">Operations Manager</option>
-                        <option value="owner">Agency Principal / Owner</option>
-                        <option value="viewer">Read-Only Viewer</option>
+                        <option value="manager">Operations manager</option>
+                        <option value="owner">Owner</option>
+                        <option value="viewer">Viewer (read only)</option>
                       </select>
                     </div>
                     <div className="flex justify-end gap-2 pt-1">
@@ -554,9 +574,9 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                         onChange={(e) => setEditManagerRole(e.target.value)}
                         className="col-span-2 px-2.5 py-1.5 bg-white border border-border rounded-lg font-bold"
                       >
-                        <option value="manager">Operations Manager</option>
-                        <option value="owner">Agency Principal / Owner</option>
-                        <option value="viewer">Read-Only Viewer</option>
+                        <option value="manager">Operations manager</option>
+                        <option value="owner">Owner</option>
+                        <option value="viewer">Viewer (read only)</option>
                       </select>
                     </div>
                     <div className="flex justify-end gap-2 pt-1">
@@ -618,11 +638,12 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                   ))}
                 </div>
 
-                {/* DANGER ZONE: DELETE ENTIRE AGENCY WORKSPACE */}
+                {/* Only owners can delete the workspace (the server enforces this too). */}
+                {user?.role === 'owner' && (
                 <div className="pt-4 border-t border-red-200 mt-6 space-y-2">
                   <h4 className="text-xs font-bold text-red-700 flex items-center gap-1.5">
                     <AlertTriangle className="w-4 h-4 text-red-600" />
-                    <span>Danger Zone: Delete Agency Workspace</span>
+                    <span>Delete workspace</span>
                   </h4>
                   <p className="text-[11px] text-slate-500">
                     Permanently delete this entire agency workspace, including all roster creators, rate cards, sponsorship deals, deliverables, and team manager seats.
@@ -633,9 +654,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                     className="py-2 px-4 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold rounded-lg transition-colors flex items-center gap-2 shadow-subtle"
                   >
                     <Trash2 className="w-4 h-4 text-red-600" />
-                    <span>Delete Entire Agency Workspace</span>
+                    <span>Delete this workspace</span>
                   </button>
                 </div>
+                )}
               </div>
 
             </div>

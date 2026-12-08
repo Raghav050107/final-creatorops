@@ -1,370 +1,228 @@
-import type { Agency, Creator, Deal, Deliverable, DealNote, Report, Manager } from '../types/creatorops';
-import { loadAgencyData, saveAgencyData } from './store';
+import type { Agency, AgencyBilling, Creator, Deal, Deliverable, DealNote, Report, ActivityLog } from '../types/creatorops';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+// The API is the only place data is stored. In development Vite proxies /api
+// to the local server (vite.config.ts); in production the same server serves
+// both, or VITE_API_URL points at a separately hosted API.
+const API_BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+const TOKEN_KEY = 'creatorops_auth_token';
+
+/** An error response from the API. */
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The request never got an answer (offline, server down). */
+export class NetworkError extends Error {
+  constructor() {
+    super("Can't reach the server. Check your connection and try again.");
+  }
+}
+
+export interface AuthResult {
+  token: string;
+  user: any;
+  agency: any;
+}
 
 class ApiClient {
-  private token: string | null = null;
+  private token: string | null = localStorage.getItem(TOKEN_KEY);
+  private onSignedOut: (() => void) | null = null;
 
-  constructor() {
-    this.token = localStorage.getItem('creatorops_auth_token') || null;
-  }
-
-  public setToken(token: string | null) {
+  setToken(token: string | null) {
     this.token = token;
-    if (token) {
-      localStorage.setItem('creatorops_auth_token', token);
-    } else {
-      localStorage.removeItem('creatorops_auth_token');
-    }
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
   }
 
-  public getToken(): string | null {
+  getToken() {
     return this.token;
   }
 
+  /** Called when the server says the session is no longer valid. */
+  setSignedOutHandler(fn: (() => void) | null) {
+    this.onSignedOut = fn;
+  }
+
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-      ...(options.headers as Record<string, string> || {})
-    };
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', ...((options.headers as Record<string, string>) || {}) };
+    if (this.token) headers.Authorization = `Bearer ${this.token}`;
 
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+    } catch {
+      throw new NetworkError();
     }
 
-    try {
-      const response = await fetch(`${API_BASE}${endpoint}`, {
-        ...options,
-        headers
-      });
-
-      if (!response.ok) {
-        const errorBody = await response.json().catch(() => ({ error: response.statusText }));
-        throw new Error(errorBody.error || `HTTP ${response.status}: ${response.statusText}`);
+    const body = await response.json().catch(() => null);
+    // A proxy or host answering for a server that is down or restarting.
+    if ([502, 503, 504].includes(response.status) && !body?.error) throw new NetworkError();
+    if (!response.ok) {
+      if (response.status === 401 && this.token && !endpoint.startsWith('/auth/login')) {
+        this.setToken(null);
+        this.onSignedOut?.();
       }
-
-      return response.json();
-    } catch (err: any) {
-      // Re-throw if it's a specific HTTP error response with message from server
-      if (err.message && !err.message.includes('fetch') && !err.message.includes('NetworkError') && !err.message.includes('Failed to fetch')) {
-        throw err;
-      }
-      console.warn(`API call ${endpoint} network unavailable, using local store fallback:`, err.message);
-      throw err;
+      throw new ApiError(response.status, body?.error || `Request failed (${response.status})`);
     }
+    return body as T;
   }
 
-  // --- Auth Endpoints ---
-
-  public async login(email: string, password: string) {
-    try {
-      const data = await this.request<{ token: string; user: any; agency: any }>('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password })
-      });
-      this.setToken(data.token);
-      return data;
-    } catch (err) {
-      // Fallback local auth demo
-      const mockToken = 'mock_jwt_token_creatorops_2026';
-      this.setToken(mockToken);
-      return {
-        token: mockToken,
-        user: {
-          id: 'user_admin_1',
-          name: email.split('@')[0] || 'Jordan Miller',
-          email,
-          role: 'owner',
-          avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(email)}`,
-          agencyId: 'agency_unseen_hours_1'
-        },
-        agency: {
-          id: 'agency_unseen_hours_1',
-          name: 'Unseen Hours',
-          slug: 'unseen-hours',
-          currency: 'INR'
-        }
-      };
-    }
+  private send<T>(method: string, endpoint: string, data?: unknown) {
+    return this.request<T>(endpoint, { method, body: data === undefined ? undefined : JSON.stringify(data) });
   }
 
-  public async register(agencyName: string, name: string, email: string, password: string) {
-    try {
-      const data = await this.request<{ token: string; user: any; agency: any }>('/auth/register', {
-        method: 'POST',
-        body: JSON.stringify({ agencyName, name, email, password })
-      });
-      this.setToken(data.token);
-      return data;
-    } catch (err) {
-      const mockToken = 'mock_jwt_token_creatorops_2026';
-      this.setToken(mockToken);
-      const agencyData = loadAgencyData();
-      agencyData.name = agencyName;
-      saveAgencyData(agencyData);
-      return {
-        token: mockToken,
-        user: {
-          id: `user_${Date.now()}`,
-          name,
-          email,
-          role: 'owner',
-          avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}`,
-          agencyId: agencyData.id
-        },
-        agency: {
-          id: agencyData.id,
-          name: agencyName,
-          slug: agencyName.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-          currency: 'INR'
-        }
-      };
-    }
+  // --- Auth ---
+
+  async login(email: string, password: string) {
+    const data = await this.send<AuthResult>('POST', '/auth/login', { email, password });
+    this.setToken(data.token);
+    return data;
   }
 
-  public async getMe() {
+  async register(agencyName: string, name: string, email: string, password: string) {
+    const data = await this.send<AuthResult>('POST', '/auth/register', { agencyName, name, email, password });
+    this.setToken(data.token);
+    return data;
+  }
+
+  getMe() {
     return this.request<{ user: any; agency: any; teamMembers: any[] }>('/auth/me');
   }
 
-  public async updateProfile(profileData: { name: string; email: string }) {
-    try {
-      const data = await this.request<{ message: string; token: string; user: any }>('/auth/profile', {
-        method: 'PUT',
-        body: JSON.stringify(profileData)
-      });
-      if (data.token) this.setToken(data.token);
-      return data;
-    } catch (err) {
-      // Local fallback for static deployments
-      const store = loadAgencyData();
-      if (store.managers && store.managers.length > 0) {
-        store.managers[0].name = profileData.name;
-        store.managers[0].email = profileData.email;
-        saveAgencyData(store);
-      }
-      return {
-        message: 'Profile updated successfully',
-        token: this.getToken() || 'mock_token',
-        user: {
-          id: 'user_admin_1',
-          name: profileData.name,
-          email: profileData.email,
-          role: 'owner',
-          avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(profileData.name)}`,
-          agencyId: store.id
-        }
-      };
-    }
+  async updateProfile(profile: { name: string; email: string; currentPassword?: string }) {
+    const data = await this.send<{ message: string; token: string; user: any }>('PUT', '/auth/profile', profile);
+    if (data.token) this.setToken(data.token);
+    return data;
   }
 
-  public async changePassword(passwords: { currentPassword: string; newPassword: string }) {
-    try {
-      return await this.request<{ message: string }>('/auth/password', {
-        method: 'PUT',
-        body: JSON.stringify(passwords)
-      });
-    } catch (err: any) {
-      if (err.message && !err.message.includes('fetch') && !err.message.includes('Failed to fetch')) {
-        throw err;
-      }
-      // Local fallback success for static deploy
-      return { message: 'Password updated successfully' };
-    }
+  async changePassword(passwords: { currentPassword: string; newPassword: string }) {
+    const data = await this.send<{ message: string; token?: string }>('PUT', '/auth/password', passwords);
+    if (data.token) this.setToken(data.token);
+    return data;
   }
 
-  public async inviteUser(userData: { name: string; email: string; password: string; role: string }) {
-    return this.request<{ user: any }>('/auth/users', {
-      method: 'POST',
-      body: JSON.stringify(userData)
-    });
+  logoutEverywhere() {
+    return this.send<{ message: string }>('POST', '/auth/logout-all');
   }
 
-  // --- Agency & Manager Management ---
-
-  public async updateAgency(data: { name: string }) {
-    try {
-      return await this.request<{ message: string; agency: any }>('/agency', {
-        method: 'PUT',
-        body: JSON.stringify(data)
-      });
-    } catch (err) {
-      const store = loadAgencyData();
-      store.name = data.name;
-      saveAgencyData(store);
-      return { message: 'Agency updated locally', agency: { name: data.name } };
-    }
+  /** Makes a one-time code that signs another device into this account. */
+  createPairingCode() {
+    return this.send<{ code: string; expiresAt: string }>('POST', '/auth/pairing-codes');
   }
 
-  public async updateManager(managerId: string, data: { name: string; email: string; role?: string }) {
-    try {
-      return await this.request<{ message: string; user: any }>(`/agency/managers/${managerId}`, {
-        method: 'PUT',
-        body: JSON.stringify(data)
-      });
-    } catch (err) {
-      const store = loadAgencyData();
-      const idx = store.managers.findIndex(m => m.id === managerId);
-      if (idx !== -1) {
-        store.managers[idx].name = data.name;
-        store.managers[idx].email = data.email;
-        if (data.role) store.managers[idx].role = data.role;
-        saveAgencyData(store);
-      }
-      return { message: 'Manager updated locally', user: { id: managerId, ...data } };
-    }
+  async redeemPairingCode(code: string) {
+    const data = await this.send<AuthResult>('POST', '/auth/pairing-codes/redeem', { code });
+    this.setToken(data.token);
+    return data;
   }
 
-  public async addManager(data: { name: string; email: string; password: string; role: string }) {
-    try {
-      return await this.request<{ message: string; user: any }>('/agency/managers', {
-        method: 'POST',
-        body: JSON.stringify(data)
-      });
-    } catch (err) {
-      const store = loadAgencyData();
-      const newMgr: Manager = {
-        id: `mgr_${Date.now()}`,
-        agencyId: store.id,
-        name: data.name,
-        email: data.email,
-        avatarUrl: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(data.name)}`,
-        role: data.role === 'owner' ? 'Agency Principal / Owner' : 'Campaign Operations Manager'
-      };
-      store.managers.push(newMgr);
-      saveAgencyData(store);
-      return { message: 'Manager added locally', user: newMgr };
-    }
+  // --- Agency and team ---
+
+  getAgencyWorkspace() {
+    return this.request<Agency>('/agency');
   }
 
-  public async deleteManager(managerId: string) {
-    try {
-      return await this.request<{ message: string }>(`/agency/managers/${managerId}`, {
-        method: 'DELETE'
-      });
-    } catch (err) {
-      const store = loadAgencyData();
-      store.managers = store.managers.filter(m => m.id !== managerId);
-      saveAgencyData(store);
-      return { message: 'Manager deleted locally' };
-    }
+  updateAgency(data: { name?: string; billing?: AgencyBilling }) {
+    return this.send<{ message: string; agency: any }>('PUT', '/agency', data);
   }
 
-  // --- Workspace Aggregate Endpoint ---
+  updateManager(managerId: string, data: { name: string; email: string; role?: string }) {
+    return this.send<{ message: string; user: any }>('PUT', `/agency/managers/${encodeURIComponent(managerId)}`, data);
+  }
 
-  public async getAgencyWorkspace(): Promise<Agency> {
-    try {
-      const liveData = await this.request<Agency>('/agency');
-      if (liveData && liveData.deals) {
-        saveAgencyData(liveData);
-        return liveData;
-      }
-    } catch (err) {
-      // Fallback to local store
-    }
-    return loadAgencyData();
+  addManager(data: { name: string; email: string; password: string; role: string }) {
+    return this.send<{ message: string; user: any }>('POST', '/agency/managers', data);
+  }
+
+  inviteUser(data: { name: string; email: string; password: string; role: string }) {
+    return this.addManager(data);
+  }
+
+  deleteManager(managerId: string) {
+    return this.send<{ message: string }>('DELETE', `/agency/managers/${encodeURIComponent(managerId)}`);
+  }
+
+  deleteWorkspace(currentPassword: string) {
+    return this.send<{ message: string }>('DELETE', '/agency', { currentPassword });
+  }
+
+  nextInvoiceNumber() {
+    return this.send<{ invoiceNo: string }>('POST', '/agency/invoice-number');
+  }
+
+  /** Private subscribe link for the release calendar. Anyone with it can read the calendar. */
+  async getCalendarFeedUrl(): Promise<string> {
+    const { path } = await this.request<{ path: string }>('/agency/calendar-feed');
+    const origin = API_BASE.startsWith('http') ? new URL(API_BASE).origin : window.location.origin;
+    return `${origin}${path}`;
   }
 
   // --- Creators ---
 
-  public async createCreator(creatorData: Partial<Creator>): Promise<Creator> {
-    return this.request<Creator>('/creators', {
-      method: 'POST',
-      body: JSON.stringify(creatorData)
-    });
+  createCreator(data: Partial<Creator>) {
+    return this.send<Creator>('POST', '/creators', data);
   }
 
-  public async updateCreator(id: string, updates: Partial<Creator>): Promise<Creator> {
-    return this.request<Creator>(`/creators/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates)
-    });
+  updateCreator(id: string, updates: Partial<Creator>) {
+    return this.send<Creator>('PUT', `/creators/${encodeURIComponent(id)}`, updates);
   }
 
-  public async deleteCreator(id: string): Promise<{ message: string }> {
-    return this.request<{ message: string }>(`/creators/${id}`, {
-      method: 'DELETE'
-    });
+  deleteCreator(id: string) {
+    return this.send<{ message: string }>('DELETE', `/creators/${encodeURIComponent(id)}`);
   }
 
   // --- Deals ---
 
-  public async createDeal(dealData: Partial<Deal>): Promise<Deal> {
-    return this.request<Deal>('/deals', {
-      method: 'POST',
-      body: JSON.stringify(dealData)
-    });
+  createDeal(data: Partial<Deal> & { initialNote?: string }) {
+    return this.send<Deal>('POST', '/deals', data);
   }
 
-  public async updateDeal(id: string, updates: Partial<Deal>): Promise<Deal> {
-    return this.request<Deal>(`/deals/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates)
-    });
+  updateDeal(id: string, updates: Partial<Deal>) {
+    return this.send<Deal>('PUT', `/deals/${encodeURIComponent(id)}`, updates);
   }
 
-  public async deleteDeal(id: string): Promise<{ message: string }> {
-    return this.request<{ message: string }>(`/deals/${id}`, {
-      method: 'DELETE'
-    });
+  deleteDeal(id: string) {
+    return this.send<{ message: string }>('DELETE', `/deals/${encodeURIComponent(id)}`);
   }
 
-  // --- Deal Notes (Separated Entry Boxes) ---
-
-  public async getDealNotes(dealId: string): Promise<DealNote[]> {
-    return this.request<DealNote[]>(`/deals/${dealId}/notes`);
+  addDealActivity(dealId: string, text: string) {
+    return this.send<ActivityLog>('POST', `/deals/${encodeURIComponent(dealId)}/activity`, { text });
   }
 
-  public async addDealNote(dealId: string, text: string): Promise<DealNote> {
-    return this.request<DealNote>(`/deals/${dealId}/notes`, {
-      method: 'POST',
-      body: JSON.stringify({ text })
-    });
+  getDealNotes(dealId: string) {
+    return this.request<DealNote[]>(`/deals/${encodeURIComponent(dealId)}/notes`);
   }
 
-  public async deleteDealNote(dealId: string, noteId: string): Promise<{ message: string }> {
-    return this.request<{ message: string }>(`/deals/${dealId}/notes/${noteId}`, {
-      method: 'DELETE'
-    });
+  addDealNote(dealId: string, text: string) {
+    return this.send<DealNote>('POST', `/deals/${encodeURIComponent(dealId)}/notes`, { text });
+  }
+
+  deleteDealNote(dealId: string, noteId: string) {
+    return this.send<{ message: string }>('DELETE', `/deals/${encodeURIComponent(dealId)}/notes/${encodeURIComponent(noteId)}`);
   }
 
   // --- Deliverables ---
 
-  public async createDeliverable(delivData: Partial<Deliverable>): Promise<Deliverable> {
-    return this.request<Deliverable>('/deliverables', {
-      method: 'POST',
-      body: JSON.stringify(delivData)
-    });
+  createDeliverable(data: Partial<Deliverable>) {
+    return this.send<Deliverable>('POST', '/deliverables', data);
   }
 
-  public async updateDeliverable(id: string, updates: Partial<Deliverable>): Promise<Deliverable> {
-    return this.request<Deliverable>(`/deliverables/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(updates)
-    });
+  updateDeliverable(id: string, updates: Partial<Deliverable>) {
+    return this.send<Deliverable>('PUT', `/deliverables/${encodeURIComponent(id)}`, updates);
   }
 
-  public async deleteDeliverable(id: string): Promise<{ message: string }> {
-    return this.request<{ message: string }>(`/deliverables/${id}`, {
-      method: 'DELETE'
-    });
+  deleteDeliverable(id: string) {
+    return this.send<{ message: string }>('DELETE', `/deliverables/${encodeURIComponent(id)}`);
   }
 
   // --- Reports ---
 
-  public async createReport(dealId: string): Promise<Report> {
-    return this.request<Report>('/reports', {
-      method: 'POST',
-      body: JSON.stringify({ dealId })
-    });
-  }
-
-  public getCalendarFeedUrl(agencyId?: string): string {
-    const token = this.getToken();
-    if (token) {
-      return `${API_BASE}/calendar/feed.ics?token=${encodeURIComponent(token)}`;
-    }
-    return `${API_BASE}/calendar/feed.ics?agencyId=${agencyId || 'agency_unseen_hours_1'}`;
+  createReport(dealId: string) {
+    return this.send<Report>('POST', '/reports', { dealId });
   }
 }
 

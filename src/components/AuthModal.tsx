@@ -61,7 +61,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl max-w-md w-full shadow-2xl border border-border overflow-hidden animate-in fade-in zoom-in duration-150">
         
         {/* Header */}
@@ -120,7 +120,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             {mode === 'register' && (
               <>
                 <div>
-                  <label className="block text-[11px] font-bold text-ink uppercase mb-1">
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">
                     Agency Company Name
                   </label>
                   <div className="relative">
@@ -131,13 +131,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                       placeholder="e.g. Apex Talent Group"
                       value={agencyName}
                       onChange={(e) => setAgencyName(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                      className="field pl-9"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-ink uppercase mb-1">
+                  <label className="mb-1.5 block text-[13px] font-medium text-ink">
                     Your Full Name
                   </label>
                   <div className="relative">
@@ -148,7 +148,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                       placeholder="e.g. Priya Sharma"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                      className="field pl-9"
                     />
                   </div>
                 </div>
@@ -156,7 +156,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             )}
 
             <div>
-              <label className="block text-[11px] font-bold text-ink uppercase mb-1">
+              <label className="mb-1.5 block text-[13px] font-medium text-ink">
                 Work Email Address
               </label>
               <div className="relative">
@@ -167,13 +167,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   placeholder="admin@unseenhours.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                  className="field pl-9"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-ink uppercase mb-1">
+              <label className="mb-1.5 block text-[13px] font-medium text-ink">
                 Password
               </label>
               <div className="relative">
@@ -184,7 +184,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent"
+                  className="field pl-9"
                 />
               </div>
             </div>
@@ -210,9 +210,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             </button>
           </form>
 
-          {/* Quick Demo Logins */}
+          {/* Demo shortcuts: local development only */}
+          {import.meta.env.MODE === 'development' && (
           <div className="pt-3 border-t border-border">
-            <p className="text-[10px] font-bold text-ink-muted uppercase tracking-wider mb-2 text-center">
+            <p className="text-[10px] font-bold text-ink-muted mb-2 text-center">
               Quick 1-Click Demo Logins (Unseen Hours)
             </p>
             <div className="grid grid-cols-2 gap-2">
@@ -234,6 +235,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </button>
             </div>
           </div>
+          )}
         </div>
 
       </div>

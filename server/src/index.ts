@@ -1,82 +1,99 @@
+// config must load first: it reads .env before any module looks at process.env.
+import { CORS_ORIGINS, IS_PROD, PORT, TRUST_PROXY } from './config';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
-import dotenv from 'dotenv';
 import { authRouter } from './routes/auth';
-import { agencyRouter } from './routes/agency';
+import { agencyRouter, addMember } from './routes/agency';
 import { creatorsRouter } from './routes/creators';
 import { dealsRouter } from './routes/deals';
 import { deliverablesRouter } from './routes/deliverables';
 import { calendarRouter } from './routes/calendar';
 import { reportsRouter } from './routes/reports';
-
-dotenv.config();
+import { requireAuth, requireOwnerOrManager } from './auth';
+import { errorHandler, notFound, rateLimit, securityHeaders } from './security';
+import { db } from './db';
 
 const app = express();
-const PORT = process.env.PORT || 3001;
+app.disable('x-powered-by');
+app.set('trust proxy', TRUST_PROXY);
 
-// CORS configuration
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(securityHeaders);
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Only the web app's own origins may call the API from a browser. Requests
+// without an Origin header (curl, calendar apps, same-origin) are unaffected.
+app.use(
+  '/api',
+  cors({
+    origin: (origin, cb) => cb(null, !origin || CORS_ORIGINS.includes(origin)),
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+    maxAge: 600,
+  })
+);
 
-// Request logger
+// Reject cross-origin writes outright rather than relying on the browser to
+// hide the response.
+app.use('/api', (req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && req.method !== 'GET' && req.method !== 'OPTIONS' && !CORS_ORIGINS.includes(origin)) {
+    res.status(403).json({ error: 'Origin not allowed' });
+    return;
+  }
+  next();
+});
+
+app.use('/api', rateLimit({ windowMs: 60_000, max: 300, message: 'Too many requests. Slow down and try again in a minute.' }));
+app.use(express.json({ limit: '100kb', strict: true }));
+
 app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
-    const duration = Date.now() - start;
-    if (req.path.startsWith('/api')) {
-      console.log(`[API] ${req.method} ${req.path} -> ${res.statusCode} (${duration}ms)`);
-    }
+    // req.path has no query string, so feed keys never reach the log.
+    if (req.path.startsWith('/api')) console.log(`[API] ${req.method} ${req.path} -> ${res.statusCode} (${Date.now() - start}ms)`);
   });
   next();
 });
 
-// Health check endpoint
 app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    service: 'Unseen Hours CreatorOps Cloud API',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime()
-  });
+  res.json({ status: 'ok' });
 });
 
-// API Routes
 app.use('/api/auth', authRouter);
+// Older clients invite teammates here; same handler and rules as /api/agency/managers.
+app.post('/api/auth/users', requireAuth, requireOwnerOrManager, addMember);
 app.use('/api/agency', agencyRouter);
 app.use('/api/creators', creatorsRouter);
 app.use('/api/deals', dealsRouter);
 app.use('/api/deliverables', deliverablesRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/reports', reportsRouter);
+app.use('/api', notFound);
 
-// Serve frontend in production
+// Serve the built frontend.
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
-app.use(express.static(DIST_DIR));
-
-// Express 5 single-page application fallback
+app.use(express.static(DIST_DIR, { index: false, dotfiles: 'deny' }));
 app.use((req, res, next) => {
-  if (req.path.startsWith('/api')) {
-    return next();
-  }
-  const indexPath = path.join(DIST_DIR, 'index.html');
-  res.sendFile(indexPath, err => {
-    if (err) {
-      res.status(200).send('CreatorOps Cloud API is online. Run frontend dev server or build the frontend with `pnpm build`.');
-    }
+  if (req.method !== 'GET') return next();
+  res.sendFile(path.join(DIST_DIR, 'index.html'), err => {
+    if (err) res.status(404).type('text').send('Frontend not built. Run `pnpm build`, or use the Vite dev server.');
   });
 });
+app.use(notFound);
+app.use(errorHandler);
 
-app.listen(PORT, () => {
-  console.log(`🚀 CreatorOps SaaS Backend running on http://localhost:${PORT}`);
-  console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
-  console.log(`📅 iCal Feed: http://localhost:${PORT}/api/calendar/feed.ics`);
-});
+db.init()
+  .then(() => {
+    if (IS_PROD && !process.env.DATABASE_URL) {
+      console.warn('No DATABASE_URL: data is kept in a local file. On hosts with a temporary disk it is lost on every restart or deploy.');
+    }
+    app.listen(PORT, () => {
+      console.log(`CreatorOps API on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'})`);
+    });
+  })
+  .catch(err => {
+    console.error('Could not open the database:', err);
+    process.exit(1);
+  });
 
 export default app;

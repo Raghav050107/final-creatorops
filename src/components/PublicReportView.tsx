@@ -79,7 +79,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
         <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white p-8 border-b border-slate-200 relative">
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div>
-              <span className="text-xs font-bold text-indigo-300 uppercase tracking-widest bg-indigo-900/60 px-3 py-1 rounded-full border border-indigo-700/50 inline-block mb-3">
+              <span className="text-xs font-bold text-indigo-300 bg-indigo-900/60 px-3 py-1 rounded-full border border-indigo-700/50 inline-block mb-3">
                 Campaign Deliverable Summary
               </span>
               <h1 className="text-2xl md:text-3xl font-extrabold text-white tracking-tight">{deal.brandName} Sponsorship</h1>
@@ -104,7 +104,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
 
         <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-y md:divide-y-0 divide-slate-100 border-b border-slate-200 bg-slate-50/50">
           <div className="p-6 text-center">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-1 flex items-center justify-center gap-1">
+            <span className="text-xs font-bold text-slate-400 block mb-1 flex items-center justify-center gap-1">
               <Eye className="w-3.5 h-3.5 text-indigo-600" />
               Total Views / Reach
             </span>
@@ -114,7 +114,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
           </div>
 
           <div className="p-6 text-center">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-1 flex items-center justify-center gap-1">
+            <span className="text-xs font-bold text-slate-400 block mb-1 flex items-center justify-center gap-1">
               <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" />
               Total Likes
             </span>
@@ -124,7 +124,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
           </div>
 
           <div className="p-6 text-center">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-1 flex items-center justify-center gap-1">
+            <span className="text-xs font-bold text-slate-400 block mb-1 flex items-center justify-center gap-1">
               <MessageSquare className="w-3.5 h-3.5 text-purple-600" />
               Comments
             </span>
@@ -134,7 +134,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
           </div>
 
           <div className="p-6 text-center">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-1">
+            <span className="text-xs font-bold text-slate-400 block mb-1">
               Engagement Rate
             </span>
             <span className="text-2xl md:text-3xl font-black text-indigo-600 font-mono tabular-nums">
@@ -144,7 +144,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
         </div>
 
         <div className="p-8 space-y-6">
-          <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider border-b border-slate-200 pb-3">
+          <h2 className="text-sm font-bold text-slate-900 border-b border-slate-200 pb-3">
             Campaign Deliverables ({dealDeliverables.length})
           </h2>
 
@@ -182,15 +182,15 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
 
                   <div className="grid grid-cols-3 gap-3 bg-white p-3 rounded-lg border border-slate-200 text-center text-xs">
                     <div>
-                      <p className="text-[10px] text-slate-400 font-semibold uppercase">Views</p>
+                      <p className="text-[10px] text-slate-400 font-semibold">Views</p>
                       <p className="font-bold text-slate-900 font-mono text-sm mt-0.5">{deliv.finalMetrics.views.toLocaleString()}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-400 font-semibold uppercase">Likes</p>
+                      <p className="text-[10px] text-slate-400 font-semibold">Likes</p>
                       <p className="font-bold text-slate-900 font-mono text-sm mt-0.5">{deliv.finalMetrics.likes.toLocaleString()}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-400 font-semibold uppercase">Comments</p>
+                      <p className="text-[10px] text-slate-400 font-semibold">Comments</p>
                       <p className="font-bold text-slate-900 font-mono text-sm mt-0.5">{deliv.finalMetrics.comments.toLocaleString()}</p>
                     </div>
                   </div>

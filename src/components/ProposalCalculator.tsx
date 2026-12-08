@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
 import type { Agency, Creator, DeliverableType, PlatformType } from '../types/creatorops';
-import { 
-  Calculator, 
-  Copy, 
-  Check, 
-  Plus, 
-  Sparkles, 
-  Receipt, 
-  Trash2
-} from 'lucide-react';
+import { Copy, Check, Plus, X } from 'lucide-react';
 import { formatINR } from '../lib/format';
 
 interface DeliverableSelection {
@@ -27,13 +19,13 @@ interface ProposalCalculatorProps {
 }
 
 const DELIVERABLE_PRESETS: { label: string; type: DeliverableType; platform: PlatformType; defaultPrice: number }[] = [
-  { label: 'YouTube Dedicated Video', type: 'video', platform: 'YouTube', defaultPrice: 75000 },
-  { label: 'YouTube 60s Integration', type: 'video', platform: 'YouTube', defaultPrice: 30000 },
-  { label: 'Instagram Reel', type: 'reel', platform: 'Instagram', defaultPrice: 25000 },
-  { label: 'TikTok Short', type: 'short', platform: 'TikTok', defaultPrice: 28000 },
-  { label: 'X Thread / Post', type: 'post', platform: 'X', defaultPrice: 8000 },
-  { label: 'Podcast Sponsorship', type: 'podcast', platform: 'YouTube', defaultPrice: 60000 },
-  { label: 'Livestream Integration', type: 'livestream', platform: 'Twitch', defaultPrice: 20000 },
+  { label: 'YouTube dedicated video', type: 'video', platform: 'YouTube', defaultPrice: 75000 },
+  { label: 'YouTube 60s integration', type: 'video', platform: 'YouTube', defaultPrice: 30000 },
+  { label: 'Instagram reel', type: 'reel', platform: 'Instagram', defaultPrice: 25000 },
+  { label: 'TikTok short', type: 'short', platform: 'TikTok', defaultPrice: 28000 },
+  { label: 'X thread or post', type: 'post', platform: 'X', defaultPrice: 8000 },
+  { label: 'Podcast sponsorship', type: 'podcast', platform: 'YouTube', defaultPrice: 60000 },
+  { label: 'Livestream integration', type: 'livestream', platform: 'Twitch', defaultPrice: 20000 },
 ];
 
 export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
@@ -49,7 +41,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     {
       id: 'sel_1',
       creatorId: agency.creators[0]?.id || '',
-      title: 'YouTube 60s Integration',
+      title: 'YouTube 60s integration',
       type: 'video',
       platform: 'YouTube',
       unitPrice: 30000,
@@ -69,13 +61,13 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     if (!creator) return;
 
     let inferredPrice = preset.defaultPrice;
-    if (preset.label.includes('Dedicated') && creator.rateNotes.includes('₹')) {
+    if (preset.label.toLowerCase().includes('dedicated') && creator.rateNotes.includes('₹')) {
       const match = creator.rateNotes.match(/Dedicated[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
-    } else if (preset.label.includes('Integration') && creator.rateNotes.includes('₹')) {
+    } else if (preset.label.toLowerCase().includes('integration') && creator.rateNotes.includes('₹')) {
       const match = creator.rateNotes.match(/Integration[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
-    } else if (preset.label.includes('Reel') && creator.rateNotes.includes('₹')) {
+    } else if (preset.label.toLowerCase().includes('reel') && creator.rateNotes.includes('₹')) {
       const match = creator.rateNotes.match(/Reel[^₹]*₹([\d,]+)/i);
       if (match) inferredPrice = parseInt(match[1].replace(/,/g, ''), 10);
     }
@@ -83,7 +75,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     const newItem: DeliverableSelection = {
       id: `sel_${Date.now()}_${Math.random().toString().slice(-3)}`,
       creatorId: selectedCreatorId,
-      title: `${preset.label} (${creator.name})`,
+      title: preset.label,
       type: preset.type,
       platform: preset.platform,
       unitPrice: inferredPrice,
@@ -117,24 +109,23 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
   const uniqueCreators = uniqueCreatorIds.map(id => getCreator(id)).filter(Boolean) as Creator[];
 
   const generateProposalText = (): string => {
-    const brandLabel = brandName ? brandName : '[Brand Name]';
-    let text = `🎯 CAMPAIGN PROPOSAL FOR ${brandLabel.toUpperCase()}\n`;
-    text += `==========================================\n\n`;
-    text += `Participating Roster Creators: ${uniqueCreators.map(c => c.name).join(', ')}\n\n`;
-    text += `Included Campaign Deliverables:\n`;
+    const brandLabel = brandName.trim() || 'your brand';
+    let text = `Campaign proposal: ${brandLabel}\n\n`;
+    text += `Creators: ${uniqueCreators.map(c => c.name).join(', ')}\n\n`;
+    text += `Deliverables\n`;
 
     deliverables.forEach((item, index) => {
       const creator = getCreator(item.creatorId);
-      text += `${index + 1}. ${item.title} (${creator?.name}) — ${formatINR(item.unitPrice * item.quantity)}\n`;
+      text += `${index + 1}. ${item.title} (${creator?.name}): ${formatINR(item.unitPrice * item.quantity)}\n`;
     });
 
-    text += `\n------------------------------------------\n`;
+    text += `\n`;
     if (bundleDiscountPct > 0) {
-      text += `Multi-Creator Package Discount (${bundleDiscountPct}%): -${formatINR(discountAmount)}\n`;
+      text += `Package discount (${bundleDiscountPct}%): -${formatINR(discountAmount)}\n`;
     }
-    text += `Total Campaign Investment Quote: ${formatINR(finalBrandQuote)}\n`;
-    text += `(Includes full production, publishing & Unseen Hours Agency rights)\n\n`;
-    text += `Please let us know if you would like to proceed with locking in target live dates!`;
+    text += `Total: ${formatINR(finalBrandQuote)}\n`;
+    text += `Includes production, publishing and Unseen Hours agency rights.\n\n`;
+    text += `If this works for you, we'll confirm live dates for each deliverable.`;
 
     return text;
   };
@@ -149,7 +140,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     if (deliverables.length === 0) return;
     const todayStr = new Date().toISOString().split('T')[0];
     onSaveDealFromProposal({
-      brandName: brandName.trim() || 'New Sponsored Client',
+      brandName: brandName.trim() || 'Untitled brand',
       value: finalBrandQuote,
       commissionPct,
       creatorIds: uniqueCreatorIds,
@@ -160,270 +151,212 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-surface p-5 rounded-xl border border-border shadow-card flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-accent" />
-            <h3 className="text-sm font-bold text-ink">Creator Package & Proposal Calculator</h3>
-          </div>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Base rates set the brand quote. Unseen Hours agency cut is deducted directly from the gross rate (leaving net creator share).
-          </p>
-        </div>
+    <div className="mx-auto grid max-w-[1180px] gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Quote sheet */}
+      <div className="space-y-6">
+        <section className="panel p-6">
+          <label className="block">
+            <span className="label">Brand</span>
+            <input
+              type="text"
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              placeholder="Who is this quote for?"
+              className="display mt-1 w-full border-0 border-b border-border bg-transparent px-0 pb-2 text-[30px] text-ink placeholder:text-ink-light focus:border-accent focus:outline-none focus:ring-0"
+            />
+          </label>
 
-        <div className="flex items-center gap-2">
-          <button
-            onClick={handleCopyProposal}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-50 text-ink border border-border text-xs font-semibold rounded-lg shadow-subtle transition-colors"
-          >
-            {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-            <span>{copied ? 'Proposal Copied!' : 'Copy Proposal Text'}</span>
-          </button>
-
-          <button
-            onClick={handleConvertToDeal}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg shadow-subtle transition-colors"
-          >
-            {converted ? <Check className="w-4 h-4 text-emerald-300" /> : <Plus className="w-4 h-4" />}
-            <span>{converted ? 'Deal Created in Kanban!' : 'Convert to Brand Deal'}</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Deliverable Builder */}
-        <div className="lg:col-span-2 space-y-4">
-          <div className="bg-surface p-5 rounded-xl border border-border shadow-card space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h4 className="text-xs font-bold text-ink uppercase tracking-wider">1. Campaign Client & Creator Specs</h4>
-              <span className="text-[11px] font-semibold text-accent">{uniqueCreators.length} Creators Selected</span>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-ink-muted mb-1">Brand / Client Name</label>
-                <input
-                  type="text"
-                  value={brandName}
-                  onChange={(e) => setBrandName(e.target.value)}
-                  placeholder="e.g. Nike India, Puma, Boat, EA Sports"
-                  className="w-full px-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-ink-muted mb-1">Select Creator to Add Items</label>
-                <select
-                  value={selectedCreatorId}
-                  onChange={(e) => setSelectedCreatorId(e.target.value)}
-                  className="w-full px-3 py-2 bg-bg text-ink text-xs rounded-lg border border-border focus:outline-none focus:border-accent font-semibold"
-                >
-                  {agency.creators.map(c => (
-                    <option key={c.id} value={c.id}>{c.name} ({c.handles.youtube || c.handles.instagram || `@${c.name}`})</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Presets Grid */}
-            <div>
-              <span className="text-[11px] font-bold text-ink-muted uppercase tracking-wider block mb-2">
-                Click Preset to Add Line Item for {getCreator(selectedCreatorId)?.name}:
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {DELIVERABLE_PRESETS.map((preset) => (
-                  <button
-                    key={preset.label}
-                    onClick={() => handleAddPreset(preset)}
-                    className="py-1.5 px-3 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 border border-border rounded-lg text-xs font-medium text-ink flex items-center gap-1.5 transition-all shadow-subtle"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-accent" />
-                    <span>{preset.label}</span>
-                  </button>
+          <div className="mt-6 flex flex-wrap items-end gap-3">
+            <label className="block">
+              <span className="label">Add a line for</span>
+              <select
+                value={selectedCreatorId}
+                onChange={(e) => setSelectedCreatorId(e.target.value)}
+                className="field mt-1 h-9 w-auto py-0 pr-8 text-[13px]"
+              >
+                {agency.creators.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
                 ))}
-              </div>
+              </select>
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              {DELIVERABLE_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  onClick={() => handleAddPreset(preset)}
+                  className="h-9 rounded-md border border-border bg-white px-3 text-[13px] text-ink transition-colors hover:border-indigo-300 hover:bg-indigo-50"
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
+          </div>
+        </section>
 
-            {/* Deliverables List Table */}
-            <div className="space-y-2 pt-2 border-t border-border">
-              <h4 className="text-xs font-bold text-ink uppercase tracking-wider mb-3">Selected Package Line Items ({deliverables.length})</h4>
+        <section className="panel overflow-hidden">
+          <div className="flex items-baseline justify-between px-6 pb-3 pt-5">
+            <h2 className="text-[14px] font-medium text-ink">
+              Line items <span className="text-ink-light">{deliverables.length}</span>
+            </h2>
+            <span className="text-[13px] text-ink-muted">
+              {uniqueCreators.length} creator{uniqueCreators.length === 1 ? '' : 's'}
+            </span>
+          </div>
 
-              {deliverables.length === 0 ? (
-                <div className="p-8 text-center border border-dashed border-border rounded-xl text-slate-400 text-xs">
-                  No deliverables added yet. Click presets above to add items to your proposal package.
-                </div>
-              ) : (
-                <div className="space-y-2.5">
+          {deliverables.length === 0 ? (
+            <p className="border-t border-border px-6 py-10 text-center text-[13.5px] text-ink-muted">
+              Pick a creator and a deliverable above to start the quote.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px]">
+                <thead className="text-[12.5px] text-ink-muted">
+                  <tr>
+                    <th className="px-6 py-2 font-normal">Deliverable</th>
+                    <th className="px-3 py-2 font-normal">Qty</th>
+                    <th className="px-3 py-2 font-normal">Rate</th>
+                    <th className="px-3 py-2 text-right font-normal">Amount</th>
+                    <th className="w-12 px-3 py-2" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border border-t border-border">
                   {deliverables.map((item) => {
                     const creator = getCreator(item.creatorId);
                     return (
-                      <div
-                        key={item.id}
-                        className="bg-bg p-3.5 rounded-xl border border-border shadow-subtle flex flex-wrap items-center justify-between gap-3 hover:border-accent transition-all"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <img
-                            src={creator?.photoUrl}
-                            alt={creator?.name}
-                            className="w-8 h-8 rounded-full object-cover border"
-                            style={{ borderColor: creator?.colorCode }}
+                      <tr key={item.id} className="group">
+                        <td className="px-6 py-3">
+                          <div className="flex items-center gap-3">
+                            <img src={creator?.photoUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+                            <div>
+                              <p className="font-medium text-ink">{item.title}</p>
+                              <p className="text-[12px] text-ink-muted">{creator?.name}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3">
+                          <input
+                            type="number"
+                            min="1"
+                            value={item.quantity}
+                            onChange={(e) => handleUpdateQty(item.id, Number(e.target.value))}
+                            aria-label={`Quantity of ${item.title}`}
+                            className="field h-8 w-16 px-2 py-0 text-center text-[13px]"
                           />
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold text-ink truncate block">{item.title}</span>
-                            <span className="text-[10px] text-ink-muted">
-                              {creator?.name} • {item.platform} ({item.type})
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-slate-400 font-bold">Qty:</span>
-                            <input
-                              type="number"
-                              min="1"
-                              value={item.quantity}
-                              onChange={(e) => handleUpdateQty(item.id, Number(e.target.value))}
-                              className="w-12 px-2 py-1 bg-white border border-border rounded text-xs text-center font-bold"
-                            />
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] text-slate-400 font-bold">Gross Rate (₹):</span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="relative w-28">
+                            <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-light">₹</span>
                             <input
                               type="number"
                               min="0"
                               step="1000"
                               value={item.unitPrice}
                               onChange={(e) => handleUpdatePrice(item.id, Number(e.target.value))}
-                              className="w-24 px-2 py-1 bg-white border border-border rounded text-xs font-mono font-bold text-ink"
+                              aria-label={`Rate for ${item.title}`}
+                              className="field h-8 py-0 pl-6 pr-2 text-[13px] tabular-nums"
                             />
                           </div>
-
-                          <span className="text-xs font-bold text-ink font-mono min-w-[70px] text-right">
-                            {formatINR(item.unitPrice * item.quantity)}
-                          </span>
-
+                        </td>
+                        <td className="px-3 py-3 text-right tabular-nums text-ink">{formatINR(item.unitPrice * item.quantity)}</td>
+                        <td className="px-3 py-3 text-right">
                           <button
                             onClick={() => handleRemoveItem(item.id)}
-                            className="p-1 text-slate-400 hover:text-warn rounded transition-colors"
+                            className="icon-btn h-7 w-7 opacity-0 focus:opacity-100 group-hover:opacity-100"
+                            aria-label={`Remove ${item.title}`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <X className="h-4 w-4" />
                           </button>
-                        </div>
-                      </div>
+                        </td>
+                      </tr>
                     );
                   })}
-                </div>
-              )}
+                </tbody>
+              </table>
             </div>
+          )}
+        </section>
+
+        <section className="panel p-6">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-[14px] font-medium text-ink">Proposal text</h2>
+            <button onClick={handleCopyProposal} className="flex items-center gap-1.5 text-[13px] text-accent hover:underline">
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
           </div>
-        </div>
-
-        {/* Right Column: Inclusive Pricing Breakdown */}
-        <div className="space-y-4">
-          <div className="bg-surface p-5 rounded-xl border border-border shadow-card space-y-4">
-            <h4 className="text-xs font-bold text-ink uppercase tracking-wider border-b border-border pb-2 flex items-center gap-1.5">
-              <Receipt className="w-4 h-4 text-accent" />
-              <span>Brand Quote & Unseen Hours Cut</span>
-            </h4>
-
-            <div className="space-y-3 text-xs">
-              <div className="flex justify-between items-center text-ink-muted">
-                <span>Base Rate Subtotal:</span>
-                <span className="font-bold text-ink font-mono">{formatINR(grossBaseTotal)}</span>
-              </div>
-
-              <div>
-                <div className="flex justify-between items-center text-ink-muted mb-1">
-                  <span>Multi-Creator Package Discount:</span>
-                  <span className="font-bold text-purple-600 font-mono">
-                    {bundleDiscountPct}% (-{formatINR(discountAmount)})
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="0"
-                  max="25"
-                  step="5"
-                  value={bundleDiscountPct}
-                  onChange={(e) => setBundleDiscountPct(Number(e.target.value))}
-                  className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-accent"
-                />
-              </div>
-
-              {/* Brand Final Quote Callout */}
-              <div className="pt-2 pb-2 border-t border-border space-y-1 bg-indigo-50/70 p-3 rounded-xl border border-indigo-100">
-                <span className="text-[10px] font-bold text-accent uppercase tracking-wider block">
-                  Final Quote to Brand (Gross Deal Value)
-                </span>
-                <div className="text-2xl font-black text-ink font-mono tabular-nums">
-                  {formatINR(finalBrandQuote)}
-                </div>
-                <p className="text-[10px] text-slate-500">Brand pays this exact rate (no extra fees)</p>
-              </div>
-
-              {/* Unseen Hours Agency Cut Deduction */}
-              <div className="space-y-2 pt-1 border-t border-border">
-                <div className="flex justify-between items-center text-ink-muted mb-1">
-                  <span>Unseen Hours Cut (%):</span>
-                  <span className="font-bold text-accent font-mono">
-                    {commissionPct}% (-{formatINR(agencyCutAmount)})
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min="5"
-                  max="35"
-                  step="1"
-                  value={commissionPct}
-                  onChange={(e) => setCommissionPct(Number(e.target.value))}
-                  className="w-full h-1 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-accent"
-                />
-
-                <div className="flex justify-between items-center p-2.5 bg-emerald-50 rounded-lg border border-emerald-200 text-xs">
-                  <span className="font-semibold text-emerald-900">Net Creator Payout Share:</span>
-                  <span className="font-extrabold text-emerald-700 font-mono">{formatINR(netCreatorPayout)}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2 pt-2">
-              <button
-                onClick={handleCopyProposal}
-                className="w-full py-2 px-3 bg-white hover:bg-slate-50 text-ink border border-border text-xs font-semibold rounded-lg shadow-subtle flex items-center justify-center gap-1.5 transition-colors"
-              >
-                {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-500" />}
-                <span>{copied ? 'Proposal Text Copied!' : 'Copy Proposal Text'}</span>
-              </button>
-
-              <button
-                onClick={handleConvertToDeal}
-                className="w-full py-2 px-3 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg shadow-subtle flex items-center justify-center gap-1.5 transition-colors"
-              >
-                {converted ? <Check className="w-4 h-4 text-emerald-300" /> : <Plus className="w-4 h-4" />}
-                <span>{converted ? 'Deal Added to Kanban!' : 'Convert to Active Brand Deal'}</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Proposal Text Preview Card */}
-          <div className="bg-surface p-4 rounded-xl border border-border shadow-card space-y-2">
-            <h4 className="text-[11px] font-bold text-ink-muted uppercase tracking-wider flex items-center gap-1">
-              <Sparkles className="w-3.5 h-3.5 text-accent" />
-              Generated Brand Proposal Text Preview
-            </h4>
-            <textarea
-              readOnly
-              rows={8}
-              value={generateProposalText()}
-              className="w-full p-2.5 bg-bg text-ink font-mono text-[10px] rounded-lg border border-border focus:outline-none leading-relaxed"
-            />
-          </div>
-        </div>
+          <pre className="mt-3 whitespace-pre-wrap font-sans text-[13.5px] leading-relaxed text-ink-muted">{generateProposalText()}</pre>
+        </section>
       </div>
+
+      {/* Summary */}
+      <aside className="lg:sticky lg:top-0 lg:self-start">
+        <section className="panel p-6">
+          <dl className="space-y-4 text-[13.5px]">
+            <div className="flex justify-between">
+              <dt className="text-ink-muted">Subtotal</dt>
+              <dd className="tabular-nums text-ink">{formatINR(grossBaseTotal)}</dd>
+            </div>
+
+            <div>
+              <div className="flex justify-between">
+                <dt className="text-ink-muted">Package discount {bundleDiscountPct}%</dt>
+                <dd className="tabular-nums text-ink">{discountAmount ? `-${formatINR(discountAmount)}` : formatINR(0)}</dd>
+              </div>
+              <input
+                type="range"
+                min="0"
+                max="25"
+                step="5"
+                value={bundleDiscountPct}
+                onChange={(e) => setBundleDiscountPct(Number(e.target.value))}
+                aria-label="Package discount"
+                className="mt-2 w-full accent-[#512C4D]"
+              />
+            </div>
+          </dl>
+
+          <div className="my-5 border-y border-border py-5">
+            <p className="text-[13px] text-ink-muted">Brand pays</p>
+            <p className="figure mt-1 text-[40px] leading-none text-ink">{formatINR(finalBrandQuote)}</p>
+          </div>
+
+          <dl className="space-y-4 text-[13.5px]">
+            <div>
+              <div className="flex justify-between">
+                <dt className="text-ink-muted">Agency cut {commissionPct}%</dt>
+                <dd className="tabular-nums text-ink">{formatINR(agencyCutAmount)}</dd>
+              </div>
+              <input
+                type="range"
+                min="5"
+                max="35"
+                step="1"
+                value={commissionPct}
+                onChange={(e) => setCommissionPct(Number(e.target.value))}
+                aria-label="Agency cut percentage"
+                className="mt-2 w-full accent-[#512C4D]"
+              />
+            </div>
+            <div className="flex justify-between">
+              <dt className="font-medium text-ink">Creator share</dt>
+              <dd className="tabular-nums font-medium text-ink">{formatINR(netCreatorPayout)}</dd>
+            </div>
+          </dl>
+
+          <div className="mt-6 space-y-2">
+            <button onClick={handleConvertToDeal} disabled={deliverables.length === 0} className="btn-primary h-10 w-full">
+              {converted ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {converted ? 'Deal added to Inbound' : 'Create deal from quote'}
+            </button>
+            <button onClick={handleCopyProposal} className="btn-secondary h-10 w-full">
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied ? 'Proposal copied' : 'Copy proposal text'}
+            </button>
+          </div>
+        </section>
+      </aside>
     </div>
   );
 };

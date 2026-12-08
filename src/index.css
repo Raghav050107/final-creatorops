@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,43 +6,113 @@
 
 @layer base {
   body {
-    background-color: #F8FAFC;
-    color: #0F172A;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #F4F5F2;
+    color: #1B1E1C;
+    font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: 'ss01';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: #DEC8DA;
+    color: #1D0F20;
+  }
+
+  :focus-visible {
+    outline: 2px solid #804C78;
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+
+  select {
+    cursor: pointer;
   }
 }
 
-.tabular-nums {
+@layer components {
+  /* Page title and money figures share the display serif. */
+  .display {
+    font-family: Newsreader, ui-serif, Georgia, serif;
+    font-optical-sizing: auto;
+    font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+
+  .figure {
+    font-family: Newsreader, ui-serif, Georgia, serif;
+    font-optical-sizing: auto;
+    font-variant-numeric: lining-nums tabular-nums;
+    letter-spacing: -0.015em;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-light transition-colors;
+    @apply hover:border-slate-300 focus:border-accent focus:ring-2 focus:ring-indigo-100;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent-hover;
+  }
+
+  .btn-secondary {
+    @apply btn border border-border bg-white text-ink hover:border-slate-300 hover:bg-slate-50;
+  }
+
+  .btn-ghost {
+    @apply btn text-ink-muted hover:bg-slate-100 hover:text-ink;
+  }
+
+  .icon-btn {
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-light transition-colors hover:bg-slate-100 hover:text-ink;
+  }
+
+  .panel {
+    @apply rounded-xl border border-border bg-surface;
+  }
+
+  .label {
+    @apply text-[13px] text-ink-muted;
+  }
+
+  .segmented {
+    @apply inline-flex items-center rounded-md border border-border bg-slate-50 p-0.5;
+  }
+
+  .segmented > button {
+    @apply rounded-[5px] px-2.5 py-1 text-[13px] text-ink-muted transition-colors hover:text-ink;
+  }
+
+  .segmented > button[aria-pressed='true'] {
+    @apply bg-white text-ink shadow-[0_1px_2px_rgba(27,30,28,0.08)] ring-1 ring-border;
+  }
+}
+
+.tabular-nums,
+.font-mono {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hairline borders */
-.hairline-b {
-  border-bottom: 1px solid #E2E8F0;
-}
+.hairline-b { border-bottom: 1px solid #E3E5E0; }
+.hairline-t { border-top: 1px solid #E3E5E0; }
+.hairline-r { border-right: 1px solid #E3E5E0; }
+.hairline-l { border-left: 1px solid #E3E5E0; }
+.hairline-all { border: 1px solid #E3E5E0; }
 
-.hairline-t {
-  border-top: 1px solid #E2E8F0;
-}
-
-.hairline-r {
-  border-right: 1px solid #E2E8F0;
-}
-
-.hairline-l {
-  border-left: 1px solid #E2E8F0;
-}
-
-.hairline-all {
-  border: 1px solid #E2E8F0;
-}
-
-/* Custom sleek scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -50,10 +120,54 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #CBD5E1;
+  background: #D5D9D2;
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94A3B8;
+  background: #9BA19A;
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Printing: only the .print-root node (see PrintPortal) appears on paper. */
+.print-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  body.is-printing > *:not(.print-root) {
+    display: none !important;
+  }
+
+  body.is-printing .print-root {
+    display: block !important;
+    color: #000;
+  }
+
+  .print-root table {
+    page-break-inside: avoid;
+  }
 }

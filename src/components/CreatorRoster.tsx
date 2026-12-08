@@ -1,20 +1,9 @@
 import React, { useState } from 'react';
 import type { Agency, Creator, Deal, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
-import { 
-  Plus, 
-  Trash2, 
-  Printer, 
-  Receipt,
-  Filter,
-  Shield,
-  Globe,
-  Video,
-  Camera,
-  Tag,
-  Edit3
-} from 'lucide-react';
-import { formatINR } from '../lib/format';
+import { Plus, Trash2, Printer, Receipt } from 'lucide-react';
+import { formatINR, dealMonths } from '../lib/format';
 import { EditRateCardModal } from './Modals';
+import { PrintPortal, printNextFrame } from './PrintPortal';
 
 interface CreatorRosterProps {
   agency: Agency;
@@ -26,12 +15,12 @@ interface CreatorRosterProps {
   setIsAddModalOpen: (open: boolean) => void;
 }
 
-const PAYMENT_STATUS_COLORS: Record<PaymentStatusType, string> = {
-  'Invoice Pending': 'bg-amber-50 text-amber-800 border-amber-200',
-  'Invoice Sent': 'bg-blue-50 text-blue-800 border-blue-200',
-  'Payment Processing': 'bg-purple-50 text-purple-800 border-purple-200',
-  'Paid & Completed': 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  'Overdue': 'bg-red-50 text-red-800 border-red-200'
+const PAYMENT_DOT: Record<PaymentStatusType, string> = {
+  'Invoice Pending': '#C08A1E',
+  'Invoice Sent': '#527593',
+  'Payment Processing': '#804C78',
+  'Paid & Completed': '#2F6B4F',
+  Overdue: '#B42318',
 };
 
 export const CreatorRoster: React.FC<CreatorRosterProps> = ({
@@ -43,7 +32,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [representationFilter, setRepresentationFilter] = useState<'all' | CreatorRepresentationType>('all');
-  const [, setPrintingCreator] = useState<Creator | null>(null);
+  const [printingCreator, setPrintingCreator] = useState<Creator | null>(null);
   const [editingRateCardCreator, setEditingRateCardCreator] = useState<Creator | null>(null);
 
   const filteredCreators = agency.creators.filter(c => {
@@ -63,298 +52,199 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
     return creatorDeals;
   };
 
-  const handlePrintStatement = (creator: Creator) => {
+  const handlePrintStatement = async (creator: Creator) => {
     setPrintingCreator(creator);
-    setTimeout(() => {
-      window.print();
-      setPrintingCreator(null);
-    }, 300);
+    await printNextFrame();
   };
 
+  const months = dealMonths(agency.deals);
+
   return (
-    <div className="space-y-6">
-      {/* Header & Filter Controls Banner */}
-      <div className="bg-surface p-4 rounded-xl border border-border shadow-card flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-bold text-ink">Creator Roster & Commercial Rate Cards</h3>
-          <p className="text-xs text-ink-muted mt-0.5">
-            View in-house roster talent, commercial rate cards (Insta Reels & Long Videos), active deals, and payout history.
-          </p>
+    <div className="mx-auto max-w-[1180px] space-y-6">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="segmented" role="group" aria-label="Representation">
+          {([
+            ['all', `All ${agency.creators.length}`],
+            ['In-House Exclusive', 'Exclusive'],
+            ['Non-Exclusive / Other', 'Non-exclusive'],
+          ] as const).map(([value, label]) => (
+            <button key={value} aria-pressed={representationFilter === value} onClick={() => setRepresentationFilter(value)}>
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Representation Filter Pill */}
-          <div className="flex items-center gap-1 bg-bg p-1 rounded-lg border border-border">
-            <button
-              onClick={() => setRepresentationFilter('all')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
-                representationFilter === 'all' ? 'bg-white text-ink shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              All Roster ({agency.creators.length})
-            </button>
-            <button
-              onClick={() => setRepresentationFilter('In-House Exclusive')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
-                representationFilter === 'In-House Exclusive' ? 'bg-accent text-white shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              🔒 In-House Exclusive
-            </button>
-            <button
-              onClick={() => setRepresentationFilter('Non-Exclusive / Other')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
-                representationFilter === 'Non-Exclusive / Other' ? 'bg-slate-900 text-white shadow-subtle' : 'text-ink-muted'
-              }`}
-            >
-              🌐 Non-Exclusive
-            </button>
-          </div>
+        <select
+          value={selectedMonth}
+          onChange={(e) => setSelectedMonth(e.target.value)}
+          aria-label="Month"
+          className="field h-9 w-auto py-0 pr-8 text-[13px]"
+        >
+          <option value="all">All months</option>
+          {months.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </select>
 
-          {/* Month-Wise Stats Filter */}
-          <div className="flex items-center gap-1.5 bg-bg p-1.5 rounded-lg border border-border">
-            <Filter className="w-3.5 h-3.5 text-slate-400 ml-1" />
-            <span className="text-xs font-bold text-ink-muted">Month:</span>
-            <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="px-2 py-0.5 bg-white text-ink text-xs font-bold rounded border border-border focus:outline-none focus:border-accent"
-            >
-              <option value="all">All Months</option>
-              <option value="2026-07">July 2026</option>
-              <option value="2026-08">August 2026</option>
-              <option value="2026-09">September 2026</option>
-              <option value="2026-10">October 2026</option>
-            </select>
-          </div>
-
-          <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="py-1.5 px-3.5 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-lg shadow-subtle flex items-center gap-1.5 transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add Roster Talent</span>
-          </button>
-        </div>
+        <button onClick={() => setIsAddModalOpen(true)} className="btn-primary ml-auto h-9">
+          <Plus className="h-4 w-4" />
+          Add creator
+        </button>
       </div>
 
-      {/* Roster Cards List */}
-      <div className="grid grid-cols-1 gap-6">
-        {filteredCreators.map((creator) => {
-          const creatorDeals = getCreatorDeals(creator.id);
-          const activeDeals = creatorDeals.filter(d => d.stage !== 'Paid');
-          const isExclusive = creator.representationType === 'In-House Exclusive';
+      {filteredCreators.length === 0 && (
+        <div className="panel px-6 py-12 text-center">
+          <p className="text-[14px] text-ink">No creators match this filter.</p>
+          <p className="mt-1 text-[13px] text-ink-muted">Switch to All, or add a creator to the roster.</p>
+        </div>
+      )}
 
-          const totalGrossCommercials = creatorDeals.reduce((sum, d) => sum + d.value, 0);
-          
-          const totalNetPayoutReceived = creatorDeals.reduce((sum, d) => {
-            const cutPct = d.commissionPct + (d.unseenHoursCutPct || 0);
-            return sum + (d.value * (100 - cutPct)) / 100;
-          }, 0);
+      {filteredCreators.map((creator) => {
+        const creatorDeals = getCreatorDeals(creator.id);
+        const openDeals = creatorDeals.filter((d) => d.stage !== 'Paid');
+        const isExclusive = (creator.representationType || 'In-House Exclusive') === 'In-House Exclusive';
+        const gross = creatorDeals.reduce((sum, d) => sum + d.value, 0);
+        const netPayout = creatorDeals.reduce((sum, d) => {
+          const cutPct = d.commissionPct + (d.unseenHoursCutPct || 0);
+          return sum + (d.value * (100 - cutPct)) / 100;
+        }, 0);
 
-          return (
-            <div
-              key={creator.id}
-              className="bg-surface rounded-xl border border-border shadow-card overflow-hidden hover:shadow-modal transition-all space-y-4 p-6"
-            >
-              {/* Creator Profile Header Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-                <div className="flex items-center gap-3.5">
-                  <div
-                    className="w-12 h-12 rounded-full border-2 overflow-hidden shadow-subtle flex-shrink-0"
-                    style={{ borderColor: creator.colorCode }}
-                  >
-                    <img src={creator.photoUrl} alt={creator.name} className="w-full h-full object-cover" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-base font-extrabold text-ink">{creator.name}</h4>
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: creator.colorCode }} />
-                      <span className={`text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border flex items-center gap-1 ${
-                        isExclusive ? 'bg-indigo-50 text-accent border-indigo-200' : 'bg-slate-100 text-slate-700 border-slate-200'
-                      }`}>
-                        {isExclusive ? <Shield className="w-3 h-3 text-accent" /> : <Globe className="w-3 h-3 text-slate-500" />}
-                        <span>{creator.representationType || 'In-House Exclusive'}</span>
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      {creator.platforms.map(p => (
-                        <span key={p} className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700 uppercase tracking-wider">
-                          {p}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Overall Summary Pills */}
-                <div className="flex items-center gap-3 bg-bg p-2.5 rounded-xl border border-border text-xs">
-                  <div>
-                    <span className="text-[10px] font-bold text-ink-muted uppercase block">Gross Commercials</span>
-                    <span className="font-extrabold text-ink font-mono tabular-nums">{formatINR(totalGrossCommercials)}</span>
-                  </div>
-                  <div className="border-l border-border pl-3">
-                    <span className="text-[10px] font-bold text-emerald-700 uppercase block">Net Payout Received</span>
-                    <span className="font-extrabold text-emerald-600 font-mono tabular-nums">{formatINR(totalNetPayoutReceived)}</span>
-                  </div>
-                  <div className="border-l border-border pl-3">
-                    <span className="text-[10px] font-bold text-accent uppercase block">Active Deals</span>
-                    <span className="font-bold text-accent font-mono tabular-nums">{activeDeals.length} Deals</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => handlePrintStatement(creator)}
-                    className="py-1.5 px-3 bg-white hover:bg-slate-50 border border-border text-ink text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-subtle"
-                  >
-                    <Printer className="w-3.5 h-3.5 text-slate-500" />
-                    <span>Print Statement</span>
-                  </button>
-
-                  {onOpenInvoiceModal && (
-                    <button
-                      onClick={() => onOpenInvoiceModal(creator.id)}
-                      className="py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-subtle"
-                    >
-                      <Receipt className="w-3.5 h-3.5" />
-                      <span>Payout Invoice</span>
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      if (confirm(`Remove ${creator.name} from roster?`)) onDeleteCreator(creator.id);
-                    }}
-                    className="p-1.5 text-slate-300 hover:text-warn hover:bg-warn-bg rounded-lg transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+        return (
+          <article key={creator.id} className="panel overflow-hidden">
+            {/* Identity and totals */}
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-5 pt-6">
+              <div className="flex min-w-[240px] flex-1 items-center gap-4">
+                <img src={creator.photoUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+                <div className="min-w-0">
+                  <h2 className="display text-[24px] leading-tight text-ink">{creator.name}</h2>
+                  <p className="mt-0.5 text-[13px] text-ink-muted">
+                    <span className={isExclusive ? 'text-accent' : ''}>{isExclusive ? 'Exclusive' : 'Non-exclusive'}</span>
+                    <span className="mx-1.5 text-ink-light">/</span>
+                    {creator.platforms.join(', ')}
+                  </p>
                 </div>
               </div>
 
-              {/* COMMERCIAL RATE CARD BOX WITH EDIT BUTTON */}
-              <div className="p-3.5 bg-indigo-50/70 border border-indigo-100 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
-                    <Tag className="w-4 h-4 text-accent" />
-                    <span>Official Rate Card</span>
-                  </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider hidden sm:inline">
-                      Commercial Deliverable Pricing
-                    </span>
-                    <button
-                      onClick={() => setEditingRateCardCreator(creator)}
-                      className="px-2.5 py-1 bg-white hover:bg-indigo-100 text-accent border border-indigo-200 text-xs font-extrabold rounded-lg flex items-center gap-1 transition-all shadow-subtle"
-                    >
-                      <Edit3 className="w-3 h-3" />
-                      <span>Edit Rate Card</span>
-                    </button>
-                  </div>
+              <dl className="flex gap-8">
+                <div>
+                  <dt className="text-[12.5px] text-ink-muted">Deal value</dt>
+                  <dd className="figure mt-0.5 text-[20px] text-ink">{formatINR(gross)}</dd>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 text-xs">
-                  {/* 1 Insta Reel Rate Pill */}
-                  <div className="p-2.5 bg-white border border-indigo-200/80 rounded-lg flex items-center gap-2.5 shadow-subtle">
-                    <div className="p-1.5 bg-pink-50 text-pink-600 rounded-md">
-                      <Camera className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">1 Instagram Reel Rate</p>
-                      <p className="text-xs font-extrabold text-ink font-mono">{formatINR(creator.instaReelRate || 25000)}</p>
-                    </div>
-                  </div>
-
-                  {/* 1 Long Video Rate Pill */}
-                  <div className="p-2.5 bg-white border border-indigo-200/80 rounded-lg flex items-center gap-2.5 shadow-subtle">
-                    <div className="p-1.5 bg-red-50 text-red-600 rounded-md">
-                      <Video className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-[10px] font-bold text-slate-500 uppercase">1 Long YouTube Video Rate</p>
-                      <p className="text-xs font-extrabold text-ink font-mono">{formatINR(creator.youtubeLongVideoRate || 80000)}</p>
-                    </div>
-                  </div>
-
-                  {/* Additional Notes */}
-                  <div className="p-2.5 bg-white border border-indigo-200/80 rounded-lg sm:col-span-2 md:col-span-1 shadow-subtle">
-                    <p className="text-[10px] font-bold text-slate-500 uppercase">Rate Card Notes</p>
-                    <p className="text-xs text-ink-muted truncate font-medium">{creator.rateNotes || 'Standard deliverable package rates'}</p>
-                  </div>
+                <div>
+                  <dt className="text-[12.5px] text-ink-muted">Creator share</dt>
+                  <dd className="figure mt-0.5 text-[20px] text-ink">{formatINR(netPayout)}</dd>
                 </div>
-              </div>
+                <div>
+                  <dt className="text-[12.5px] text-ink-muted">Open deals</dt>
+                  <dd className="figure mt-0.5 text-[20px] text-ink">{openDeals.length}</dd>
+                </div>
+              </dl>
 
-              {/* DETAILED BRAND DEALS TABLE FOR THIS CREATOR */}
-              <div>
-                <h5 className="text-xs font-bold text-ink uppercase tracking-wider mb-2 flex items-center justify-between">
-                  <span>Assigned Sponsorship Deals Breakdown ({creatorDeals.length})</span>
-                  {selectedMonth !== 'all' && (
-                    <span className="text-[11px] text-accent font-semibold">Filtered by: {selectedMonth}</span>
-                  )}
-                </h5>
-
-                {creatorDeals.length === 0 ? (
-                  <div className="p-6 text-center border border-dashed border-border rounded-xl text-slate-400 text-xs">
-                    No deals found for {creator.name} {selectedMonth !== 'all' ? `in ${selectedMonth}` : ''}.
-                  </div>
-                ) : (
-                  <div className="border border-border rounded-xl overflow-hidden shadow-subtle">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-bg text-ink-muted font-bold uppercase text-[10px] tracking-wider border-b border-border">
-                        <tr>
-                          <th className="p-3">Brand Deal</th>
-                          <th className="p-3">Stage & Status</th>
-                          <th className="p-3 text-right">Gross Commercial</th>
-                          <th className="p-3 text-right">Unseen Hours Cut</th>
-                          <th className="p-3 text-right">Net Creator Payout</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {creatorDeals.map((deal) => {
-                          const cutPct = deal.commissionPct + (deal.unseenHoursCutPct || 0);
-                          const agencyCutVal = (deal.value * cutPct) / 100;
-                          const creatorNetVal = deal.value - agencyCutVal;
-                          const statusStyle = PAYMENT_STATUS_COLORS[deal.paymentStatus || 'Invoice Pending'];
-
-                          return (
-                            <tr key={deal.id} className="hover:bg-slate-50 transition-colors">
-                              <td className="p-3">
-                                <p className="font-bold text-ink">{deal.brandName}</p>
-                                <p className="text-[10px] text-slate-400">{deal.brandContact}</p>
-                              </td>
-                              <td className="p-3">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="px-2 py-0.5 bg-slate-100 font-bold text-slate-700 text-[10px] rounded">
-                                    {deal.stage}
-                                  </span>
-                                  <span className={`px-2 py-0.5 text-[10px] font-bold rounded border ${statusStyle}`}>
-                                    {deal.paymentStatus || 'Invoice Pending'}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="p-3 text-right font-mono font-bold text-ink">
-                                {formatINR(deal.value)}
-                              </td>
-                              <td className="p-3 text-right font-mono text-slate-500">
-                                {formatINR(agencyCutVal)} <span className="text-[10px]">({cutPct}%)</span>
-                              </td>
-                              <td className="p-3 text-right font-mono font-bold text-emerald-600">
-                                {formatINR(creatorNetVal)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+              <div className="flex items-center gap-1.5">
+                <button onClick={() => handlePrintStatement(creator)} className="btn-secondary h-8 px-3 text-[13px]">
+                  <Printer className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Statement
+                </button>
+                {onOpenInvoiceModal && (
+                  <button onClick={() => onOpenInvoiceModal(creator.id)} className="btn-secondary h-8 px-3 text-[13px]">
+                    <Receipt className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Payout invoice
+                  </button>
                 )}
+                <button
+                  onClick={() => {
+                    if (confirm(`Remove ${creator.name} from the roster? Their deals stay, without this creator attached.`)) onDeleteCreator(creator.id);
+                  }}
+                  className="icon-btn hover:bg-warn-bg hover:text-warn"
+                  title="Remove from roster"
+                  aria-label={`Remove ${creator.name} from roster`}
+                >
+                  <Trash2 className="h-4 w-4" strokeWidth={1.75} />
+                </button>
               </div>
             </div>
-          );
-        })}
-      </div>
+
+            {/* Rate card */}
+            <div className="flex flex-wrap items-center gap-x-10 gap-y-3 border-y border-border bg-slate-50/70 px-6 py-3.5 text-[13px]">
+              <span className="font-medium text-ink">Rate card</span>
+              <span className="text-ink-muted">
+                Instagram reel <span className="ml-1 tabular-nums text-ink">{formatINR(creator.instaReelRate || 25000)}</span>
+              </span>
+              <span className="text-ink-muted">
+                YouTube video <span className="ml-1 tabular-nums text-ink">{formatINR(creator.youtubeLongVideoRate || 80000)}</span>
+              </span>
+              {creator.rateNotes && <span className="min-w-0 flex-1 truncate text-ink-muted">{creator.rateNotes}</span>}
+              <button onClick={() => setEditingRateCardCreator(creator)} className="ml-auto text-[13px] text-accent hover:underline">
+                Edit rates
+              </button>
+            </div>
+
+            {/* Deals */}
+            {creatorDeals.length === 0 ? (
+              <p className="px-6 py-6 text-[13px] text-ink-muted">
+                No deals{selectedMonth !== 'all' ? ' in this month' : ' yet'}.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="text-[12.5px] text-ink-muted">
+                    <tr>
+                      <th className="px-6 py-2.5 font-normal">Brand</th>
+                      <th className="px-3 py-2.5 font-normal">Stage</th>
+                      <th className="px-3 py-2.5 font-normal">Payment</th>
+                      <th className="px-3 py-2.5 text-right font-normal">Deal value</th>
+                      <th className="px-3 py-2.5 text-right font-normal">Agency cut</th>
+                      <th className="px-6 py-2.5 text-right font-normal">Creator share</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border border-t border-border">
+                    {creatorDeals.map((deal) => {
+                      const cutPct = deal.commissionPct + (deal.unseenHoursCutPct || 0);
+                      const agencyCutVal = (deal.value * cutPct) / 100;
+                      const status = deal.paymentStatus || 'Invoice Pending';
+                      return (
+                        <tr key={deal.id} className="hover:bg-slate-50/70">
+                          <td className="px-6 py-3">
+                            <p className="font-medium text-ink">{deal.brandName}</p>
+                            <p className="text-[12px] text-ink-muted">{deal.brandContact}</p>
+                          </td>
+                          <td className="px-3 py-3 text-ink">{deal.stage}</td>
+                          <td className="px-3 py-3">
+                            <span className="inline-flex items-center gap-1.5 text-ink">
+                              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: PAYMENT_DOT[status] }} />
+                              {status}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3 text-right tabular-nums text-ink">{formatINR(deal.value)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums text-ink-muted">
+                            {formatINR(agencyCutVal)} <span className="text-ink-light">{cutPct}%</span>
+                          </td>
+                          <td className="px-6 py-3 text-right tabular-nums font-medium text-ink">
+                            {formatINR(deal.value - agencyCutVal)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </article>
+        );
+      })}
+
+      {printingCreator && (
+        <PrintPortal>
+          <CreatorStatement
+            agencyName={agency.billing?.legalName || agency.name}
+            creator={printingCreator}
+            deals={getCreatorDeals(printingCreator.id)}
+            period={selectedMonth === 'all' ? 'All deals to date' : months.find(m => m.value === selectedMonth)?.label || selectedMonth}
+          />
+        </PrintPortal>
+      )}
 
       {/* EDIT RATE CARD MODAL */}
       <EditRateCardModal
@@ -363,6 +253,76 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
         onClose={() => setEditingRateCardCreator(null)}
         onUpdateCreator={onUpdateCreator}
       />
+    </div>
+  );
+};
+
+// Printed payout statement for one creator: every deal in the chosen period,
+// with the agency cut and the creator's share. Deals with several creators
+// are split evenly, the same way the invoice does it.
+const CreatorStatement: React.FC<{ agencyName: string; creator: Creator; deals: Deal[]; period: string }> = ({ agencyName, creator, deals, period }) => {
+  const rows = deals.map(d => {
+    const split = Math.max(1, d.creatorIds.length);
+    const cutPct = d.commissionPct + (d.unseenHoursCutPct || 0);
+    const value = d.value / split;
+    const cut = (value * cutPct) / 100;
+    return { d, value, cut, share: value - cut, cutPct, split };
+  });
+  const sum = (k: 'value' | 'cut' | 'share') => rows.reduce((t, r) => t + r[k], 0);
+  const paid = rows.filter(r => r.d.stage === 'Paid').reduce((t, r) => t + r.share, 0);
+  const cell = 'border-b border-neutral-300 px-2 py-2';
+
+  return (
+    <div className="mx-auto max-w-[760px] space-y-6 bg-white p-10 font-sans text-[12.5px] text-black">
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-[22px] font-bold">Payout statement</h1>
+          <p className="mt-1">{creator.name} · {period}</p>
+        </div>
+        <div className="text-right">
+          <p className="font-bold">{agencyName}</p>
+          <p>Printed {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>
+        </div>
+      </div>
+
+      {rows.length === 0 ? (
+        <p>No deals in this period.</p>
+      ) : (
+        <table className="w-full border-collapse">
+          <thead>
+            <tr className="text-left font-bold">
+              <th className={cell}>Brand</th>
+              <th className={cell}>Live date</th>
+              <th className={cell}>Stage</th>
+              <th className={cell}>Payment</th>
+              <th className={`${cell} text-right`}>Deal value</th>
+              <th className={`${cell} text-right`}>Agency cut</th>
+              <th className={`${cell} text-right`}>Creator share</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ d, value, cut, share, cutPct, split }) => (
+              <tr key={d.id}>
+                <td className={cell}>{d.brandName}{split > 1 ? ` (1/${split})` : ''}</td>
+                <td className={cell}>{d.targetLiveDate || '—'}</td>
+                <td className={cell}>{d.stage}</td>
+                <td className={cell}>{d.paymentStatus || '—'}</td>
+                <td className={`${cell} text-right tabular-nums`}>{formatINR(value)}</td>
+                <td className={`${cell} text-right tabular-nums`}>{formatINR(cut)} <span className="text-neutral-500">({cutPct}%)</span></td>
+                <td className={`${cell} text-right tabular-nums`}>{formatINR(share)}</td>
+              </tr>
+            ))}
+            <tr className="font-bold">
+              <td className="px-2 py-2" colSpan={4}>Total</td>
+              <td className="px-2 py-2 text-right tabular-nums">{formatINR(sum('value'))}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{formatINR(sum('cut'))}</td>
+              <td className="px-2 py-2 text-right tabular-nums">{formatINR(sum('share'))}</td>
+            </tr>
+          </tbody>
+        </table>
+      )}
+
+      <p>Paid to date: <span className="font-bold">{formatINR(paid)}</span>. Still to be paid: <span className="font-bold">{formatINR(sum('share') - paid)}</span>.</p>
     </div>
   );
 };

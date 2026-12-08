@@ -1,14 +1,14 @@
 import React from 'react';
-import { 
-  LayoutDashboard, 
-  Kanban, 
-  CalendarDays, 
-  Users, 
-  TrendingUp, 
-  Sparkles,
-  ChevronRight,
+import {
+  LayoutGrid,
+  Columns3,
+  CalendarDays,
+  Users,
+  LineChart,
   Calculator,
-  X
+  Plus,
+  UserPlus,
+  X,
 } from 'lucide-react';
 
 export type NavTab = 'dashboard' | 'deals' | 'calendar' | 'calculator' | 'creators' | 'revenue';
@@ -24,6 +24,23 @@ interface SidebarProps {
   onCloseMobile?: () => void;
 }
 
+export const NAV_ITEMS: { id: NavTab; label: string; icon: React.ElementType }[] = [
+  { id: 'dashboard', label: 'Overview', icon: LayoutGrid },
+  { id: 'deals', label: 'Deals', icon: Columns3 },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'creators', label: 'Roster', icon: Users },
+  { id: 'revenue', label: 'Revenue', icon: LineChart },
+  { id: 'calculator', label: 'Rate calculator', icon: Calculator },
+];
+
+const initials = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join('');
+
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   setActiveTab,
@@ -32,92 +49,76 @@ export const Sidebar: React.FC<SidebarProps> = ({
   openAddCreatorModal,
   openAddDealModal,
   isOpenMobile,
-  onCloseMobile
+  onCloseMobile,
 }) => {
-  const navItems = [
-    { id: 'dashboard' as NavTab, label: 'Dashboard', icon: LayoutDashboard, badge: overdueCount > 0 ? overdueCount : null, badgeColor: 'bg-warn text-white' },
-    { id: 'deals' as NavTab, label: 'Deals Kanban', icon: Kanban },
-    { id: 'calendar' as NavTab, label: 'Unified Calendar', icon: CalendarDays, highlight: true },
-    { id: 'calculator' as NavTab, label: 'Proposal Calculator', icon: Calculator, badge: 'Tool' },
-    { id: 'creators' as NavTab, label: 'Creator Roster', icon: Users },
-    { id: 'revenue' as NavTab, label: 'Revenue Analytics', icon: TrendingUp },
-  ];
+  const name = agencyName || 'Unseen Hours';
+  const close = () => onCloseMobile?.();
 
   const content = (
-    <aside className="w-64 bg-surface border-r border-border flex flex-col h-full select-none">
-      <div className="p-5 border-b border-border flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-accent flex items-center justify-center text-white font-bold shadow-subtle">
-            <Sparkles className="w-4 h-4 text-white" />
+    <aside className="flex h-full w-[232px] select-none flex-col bg-accent-deep text-indigo-100">
+      <div className="flex items-center justify-between px-5 pb-6 pt-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-[13px] font-semibold text-accent-deep">
+            {initials(name)}
           </div>
-          <div>
-            <h1 className="font-bold text-ink text-sm leading-snug tracking-tight truncate max-w-[130px]">{agencyName || 'Unseen Hours'}</h1>
-            <p className="text-[11px] text-accent font-semibold truncate max-w-[130px]">Talent Operations</p>
+          <div className="min-w-0">
+            <p className="truncate text-[14px] font-semibold leading-tight text-white">{name}</p>
+            <p className="text-[12px] leading-tight text-indigo-300">CreatorOps</p>
           </div>
         </div>
         {onCloseMobile && (
-          <button onClick={onCloseMobile} className="md:hidden p-1 text-slate-400 hover:text-ink">
-            <X className="w-5 h-5" />
+          <button
+            onClick={close}
+            aria-label="Close menu"
+            className="rounded-md p-1 text-indigo-300 hover:bg-white/10 hover:text-white md:hidden"
+          >
+            <X className="h-5 w-5" />
           </button>
         )}
       </div>
 
-      <div className="px-3 py-4 flex flex-col gap-2 border-b border-border bg-bg/50">
+      <div className="px-3 pb-5">
         <button
           onClick={() => {
             openAddDealModal();
-            if (onCloseMobile) onCloseMobile();
+            close();
           }}
-          className="w-full py-2 px-3 bg-accent hover:bg-accent-hover text-white text-xs font-semibold rounded-md shadow-subtle flex items-center justify-between transition-colors"
+          className="flex w-full items-center gap-2 rounded-md bg-white px-3 py-2 text-[13px] font-medium text-accent-deep transition-colors hover:bg-indigo-50"
         >
-          <span>+ New Brand Deal</span>
-          <ChevronRight className="w-3.5 h-3.5 opacity-80" />
-        </button>
-
-        <button
-          onClick={() => {
-            openAddCreatorModal();
-            if (onCloseMobile) onCloseMobile();
-          }}
-          className="w-full py-1.5 px-3 bg-white hover:bg-slate-50 text-ink text-xs font-medium border border-border rounded-md shadow-subtle flex items-center justify-between transition-colors text-left"
-        >
-          <span>+ Add Creator</span>
+          <Plus className="h-4 w-4" />
+          New deal
         </button>
       </div>
 
-      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        <div className="px-2 pb-2 text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-          Workspace Navigation
-        </div>
-
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeTab === item.id;
+      <nav className="flex-1 space-y-0.5 overflow-y-auto px-3" aria-label="Main">
+        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+          const isActive = activeTab === id;
+          const showOverdue = id === 'dashboard' && overdueCount > 0;
           return (
             <button
-              key={item.id}
+              key={id}
               onClick={() => {
-                setActiveTab(item.id);
-                if (onCloseMobile) onCloseMobile();
+                setActiveTab(id);
+                close();
               }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all ${
+              aria-current={isActive ? 'page' : undefined}
+              className={`group flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[13.5px] transition-colors ${
                 isActive
-                  ? 'bg-accent-light text-accent font-semibold shadow-subtle'
-                  : 'text-ink-muted hover:text-ink hover:bg-slate-100/70'
+                  ? 'bg-white/[0.09] text-white'
+                  : 'text-indigo-200/80 hover:bg-white/[0.05] hover:text-white'
               }`}
             >
-              <div className="flex items-center gap-2.5">
-                <Icon className={`w-4 h-4 ${isActive ? 'text-accent' : 'text-slate-400'}`} />
-                <span>{item.label}</span>
-                {item.highlight && (
-                  <span className="text-[9px] font-bold bg-indigo-100 text-accent px-1.5 py-0.5 rounded-full uppercase tracking-wider">
-                    Core
-                  </span>
-                )}
-              </div>
-              {item.badge && (
-                <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${item.badgeColor || 'bg-slate-100 text-slate-700'}`}>
-                  {item.badge}
+              <Icon
+                className={`h-[17px] w-[17px] ${isActive ? 'text-indigo-200' : 'text-indigo-300/70 group-hover:text-indigo-200'}`}
+                strokeWidth={1.75}
+              />
+              <span className="flex-1 text-left">{label}</span>
+              {showOverdue && (
+                <span
+                  className="rounded-full bg-[#E5484D] px-1.5 text-[11px] font-semibold leading-[18px] text-white"
+                  title={`${overdueCount} overdue deliverable${overdueCount === 1 ? '' : 's'}`}
+                >
+                  {overdueCount}
                 </span>
               )}
             </button>
@@ -125,32 +126,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </nav>
 
-      <div className="p-3 border-t border-border bg-bg/30">
-        <div className="p-2.5 bg-white border border-border rounded-lg text-[11px] space-y-1">
-          <div className="flex items-center justify-between text-ink-muted font-medium">
-            <span>Roster Status</span>
-            <span className="text-emerald-600 font-bold">● Active</span>
-          </div>
-          <p className="text-[10px] text-slate-400">All deliverables synced across creators</p>
-        </div>
+      <div className="border-t border-white/[0.07] p-3">
+        <button
+          onClick={() => {
+            openAddCreatorModal();
+            close();
+          }}
+          className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-[13px] text-indigo-200/80 transition-colors hover:bg-white/[0.05] hover:text-white"
+        >
+          <UserPlus className="h-4 w-4 text-indigo-300/70" strokeWidth={1.75} />
+          Add creator
+        </button>
       </div>
     </aside>
   );
 
   return (
     <>
-      {/* Desktop Fixed Sidebar */}
-      <div className="hidden md:block h-screen sticky top-0 z-30">
-        {content}
-      </div>
+      <div className="sticky top-0 z-30 hidden h-screen md:block">{content}</div>
 
-      {/* Mobile Drawer Overlay */}
       {isOpenMobile && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" onClick={onCloseMobile} />
-          <div className="relative z-10 h-full">
-            {content}
-          </div>
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div className="fixed inset-0 bg-accent-deep/50 backdrop-blur-[2px]" onClick={close} />
+          <div className="relative z-10 h-full shadow-2xl">{content}</div>
         </div>
       )}
     </>

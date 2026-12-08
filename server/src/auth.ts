@@ -1,73 +1,82 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
-import type { AuthPayload, User } from './types';
+import type { AuthPayload, TokenClaims, User, UserRole } from './types';
 import { db } from './db';
+import { JWT_SECRET, JWT_EXPIRES_IN } from './config';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'creatorops_jwt_secret_unseen_hours_2026_super_secure_key';
-const JWT_EXPIRES_IN = '30d';
+const BCRYPT_COST = 12;
+const ISSUER = 'creatorops-api';
+const AUDIENCE = 'creatorops-web';
+
+// Compared against when the email is unknown, so a login for a missing account
+// takes as long as one with a wrong password (no account enumeration by timing).
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password-placeholder', BCRYPT_COST);
 
 export interface AuthenticatedRequest extends Request {
   user?: AuthPayload;
 }
 
-export const hashPassword = async (password: string): Promise<string> => {
-  return bcrypt.hash(password, 10);
-};
+export const hashPassword = (password: string): Promise<string> => bcrypt.hash(password, BCRYPT_COST);
 
-export const verifyPassword = async (password: string, hash: string): Promise<boolean> => {
-  return bcrypt.compare(password, hash);
-};
+export const verifyPassword = (password: string, hash: string | undefined): Promise<boolean> =>
+  bcrypt.compare(password, hash || DUMMY_HASH).then(ok => ok && Boolean(hash));
 
 export const generateToken = (user: User): string => {
-  const payload: AuthPayload = {
-    userId: user.id,
-    agencyId: user.agencyId,
-    role: user.role,
-    email: user.email,
-    name: user.name
-  };
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  const claims: Omit<TokenClaims, 'sub'> = { agencyId: user.agencyId, ver: user.tokenVersion ?? 0 };
+  return jwt.sign(claims, JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+    subject: user.id,
+    issuer: ISSUER,
+    audience: AUDIENCE,
+  });
 };
 
-export const verifyToken = (token: string): AuthPayload | null => {
+/** Returns the current user for a token, or null if the token is invalid, expired or revoked. */
+export const userFromToken = (token: string): User | null => {
+  let claims: TokenClaims;
   try {
-    return jwt.verify(token, JWT_SECRET) as AuthPayload;
-  } catch (err) {
+    claims = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'], issuer: ISSUER, audience: AUDIENCE }) as TokenClaims;
+  } catch {
     return null;
   }
+  const user = db.findUserById(claims.sub);
+  if (!user || user.agencyId !== claims.agencyId || (user.tokenVersion ?? 0) !== claims.ver) return null;
+  if (!db.findAgencyById(user.agencyId)) return null;
+  return user;
 };
+
+export const toPublicUser = (u: User) => ({
+  id: u.id,
+  name: u.name,
+  email: u.email,
+  role: u.role,
+  avatarUrl: u.avatarUrl,
+  agencyId: u.agencyId,
+});
 
 export const requireAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Unauthorized: Missing or invalid token' });
+  const header = req.headers.authorization;
+  const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const user = token ? userFromToken(token) : null;
+  if (!user) {
+    res.status(401).json({ error: 'Your session has ended. Sign in again.' });
     return;
   }
-
-  const token = authHeader.substring(7);
-  const payload = verifyToken(token);
-
-  if (!payload) {
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
-    return;
-  }
-
-  // Verify user still exists in database
-  const user = db.findUserById(payload.userId);
-  if (!user || user.agencyId !== payload.agencyId) {
-    res.status(401).json({ error: 'Unauthorized: User or Agency not found' });
-    return;
-  }
-
-  req.user = payload;
+  req.user = { userId: user.id, agencyId: user.agencyId, role: user.role, email: user.email, name: user.name };
   next();
 };
 
-export const requireOwnerOrManager = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
-  if (!req.user || (req.user.role !== 'owner' && req.user.role !== 'manager')) {
-    res.status(403).json({ error: 'Forbidden: Requires manager or owner privileges' });
-    return;
-  }
-  next();
-};
+export const requireRole =
+  (...roles: UserRole[]) =>
+  (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      res.status(403).json({ error: 'Your role does not allow this change' });
+      return;
+    }
+    next();
+  };
+
+export const requireOwnerOrManager = requireRole('owner', 'manager');
+export const requireOwner = requireRole('owner');
