@@ -56,8 +56,8 @@ export const Header: React.FC<HeaderProps> = ({
   const avatar = user?.avatarUrl || activeManager?.avatarUrl;
 
   return (
-    <header className="z-30 shrink-0 border-b border-border bg-bg/90 px-4 backdrop-blur sm:px-8">
-      <div className="flex h-[72px] items-center gap-4">
+    <header className="z-30 shrink-0 bg-bg/85 px-4 backdrop-blur-md sm:px-10">
+      <div className="flex h-[96px] items-center gap-4 border-b border-border">
         {openMobileSidebar && (
           <button onClick={openMobileSidebar} aria-label="Open menu" className="icon-btn -ml-1 md:hidden">
             <Menu className="h-5 w-5" />
@@ -65,8 +65,8 @@ export const Header: React.FC<HeaderProps> = ({
         )}
 
         <div className="min-w-0 flex-1">
-          <h1 className="display truncate text-[26px] leading-none text-ink">{title}</h1>
-          {subtitle && <p className="mt-1.5 hidden truncate text-[13px] text-ink-muted sm:block">{subtitle}</p>}
+          <h1 className="display truncate text-[30px] leading-none tracking-tight text-ink sm:text-[34px]">{title}</h1>
+          {subtitle && <p className="mt-2 hidden truncate text-[13.5px] text-ink-muted sm:block">{subtitle}</p>}
         </div>
 
         <div className="flex items-center gap-1">
@@ -98,12 +98,12 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => setIsMenuOpen((v) => !v)}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
-              className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-1 transition-colors hover:bg-slate-100 sm:pr-3"
+              className="flex items-center gap-2.5 rounded-full border border-transparent py-1 pl-1 pr-1 transition-colors hover:border-border hover:bg-white sm:pr-3"
             >
               {avatar ? (
                 <img decoding="async" src={avatar} alt="" className="h-8 w-8 rounded-full object-cover ring-1 ring-border" />
               ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-accent">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-[12px] font-semibold text-white">
                   {displayName.slice(0, 1)}
                 </span>
               )}
@@ -121,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
                 className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-border bg-white p-1.5 shadow-2xl"
               >
                 <div className="px-3 pb-2.5 pt-2">
-                  <p className="text-[13px] font-medium text-ink">{agency?.name || 'Unseen Hours'}</p>
+                  <p className="text-[13px] font-medium text-ink">{agency?.name || 'Your agency'}</p>
                   <p className="truncate text-[12px] text-ink-muted">{user?.email}</p>
                 </div>
 

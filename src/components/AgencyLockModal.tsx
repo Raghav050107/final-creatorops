@@ -30,14 +30,14 @@ export const AgencyLockModal: React.FC<AgencyLockModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-[100] flex items-center justify-center p-4">
+    <div className="fixed inset-0 modal-scrim z-[100] flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden p-8 space-y-6 text-center">
         <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 text-accent flex items-center justify-center mx-auto shadow-subtle">
           <Lock className="w-7 h-7" />
         </div>
 
         <div>
-          <span className="text-[10px] font-extrabold text-accent bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
+          <span className="text-[11.5px] font-semibold text-accent bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
             Protected Agency Workspace
           </span>
           <h2 className="text-xl font-bold text-ink mt-3">{agencyName}</h2>

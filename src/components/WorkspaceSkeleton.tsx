@@ -7,19 +7,19 @@ export function WorkspaceSkeleton() {
     <div className="flex h-screen overflow-hidden bg-bg" role="status" aria-live="polite">
       <span className="sr-only">Loading workspace</span>
 
-      <aside className="hidden h-full w-[232px] shrink-0 flex-col gap-3 bg-accent-deep px-5 pt-5 md:flex">
+      <aside className="hidden h-full w-[248px] shrink-0 flex-col gap-3 border-r border-border bg-[#FAFBFB] px-5 pt-5 md:flex">
         <div className="mb-5 flex items-center gap-3">
-          <div className="h-8 w-8 rounded-lg bg-white/10" />
-          <div className="h-3.5 w-24 rounded bg-white/10" />
+          <div className="h-8 w-8 rounded-lg bg-ink/[0.06]" />
+          <div className="h-3.5 w-24 rounded bg-ink/[0.06]" />
         </div>
-        <div className="mb-3 h-9 rounded-lg bg-white/15" />
+        <div className="mb-3 h-9 rounded-lg bg-ink/[0.08]" />
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="h-3 rounded bg-white/[0.08]" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
+          <div key={i} className="h-3 rounded bg-ink/[0.05]" style={{ width: `${55 + ((i * 17) % 35)}%` }} />
         ))}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-[72px] shrink-0 items-center justify-between border-b border-border px-4 sm:px-8">
+        <div className="flex h-[96px] shrink-0 items-center justify-between border-b border-border px-4 sm:px-10">
           <div className="space-y-2">
             <Bar className="h-5 w-32" />
             <Bar className="h-3 w-56" />

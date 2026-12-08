@@ -61,24 +61,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl max-w-md w-full shadow-2xl border border-border overflow-hidden animate-in fade-in zoom-in duration-150">
         
         {/* Header */}
-        <div className="p-6 border-b border-border bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white relative">
+        <div className="p-6 border-b border-border bg-accent-deep text-white relative">
           <button
             onClick={onClose}
+            data-close
+            aria-label="Close"
             className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-white rounded-lg transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
           
           <div className="flex items-center gap-2.5 mb-2">
-            <div className="w-9 h-9 rounded-xl bg-accent flex items-center justify-center text-white font-extrabold shadow-lg shadow-accent/40">
+            <div className="w-9 h-9 rounded-xl bg-accent flex items-center justify-center text-white font-semibold shadow-lg shadow-accent/40">
               UH
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-white tracking-wide">
+              <h3 className="text-base font-semibold text-white tracking-wide">
                 CreatorOps Multi-Tenant Cloud
               </h3>
               <p className="text-[11px] text-slate-300">
@@ -92,7 +94,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         <div className="grid grid-cols-2 p-1.5 bg-bg border-b border-border">
           <button
             onClick={() => { setMode('login'); setError(null); }}
-            className={`py-2 text-xs font-extrabold rounded-lg transition-all ${
+            className={`py-2 text-xs font-semibold rounded-lg transition-all ${
               mode === 'login' ? 'bg-surface text-ink shadow-subtle' : 'text-ink-muted hover:text-ink'
             }`}
           >
@@ -100,7 +102,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           </button>
           <button
             onClick={() => { setMode('register'); setError(null); }}
-            className={`py-2 text-xs font-extrabold rounded-lg transition-all ${
+            className={`py-2 text-xs font-semibold rounded-lg transition-all ${
               mode === 'register' ? 'bg-surface text-ink shadow-subtle' : 'text-ink-muted hover:text-ink'
             }`}
           >
@@ -128,7 +130,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Apex Talent Group"
+                      placeholder="Your agency name"
                       value={agencyName}
                       onChange={(e) => setAgencyName(e.target.value)}
                       className="field pl-9"
@@ -164,7 +166,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 <input
                   type="email"
                   required
-                  placeholder="admin@unseenhours.com"
+                  placeholder="you@agency.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="field pl-9"
@@ -213,8 +215,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           {/* Demo shortcuts: local development only */}
           {import.meta.env.MODE === 'development' && (
           <div className="pt-3 border-t border-border">
-            <p className="text-[10px] font-bold text-ink-muted mb-2 text-center">
-              Quick 1-Click Demo Logins (Unseen Hours)
+            <p className="text-[11.5px] font-bold text-ink-muted mb-2 text-center">
+              Demo workspace
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button

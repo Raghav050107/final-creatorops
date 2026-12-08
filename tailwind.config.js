@@ -1,39 +1,54 @@
 /** @type {import('tailwindcss').Config} */
 
-// CreatorOps design tokens.
-// The stock Tailwind ramps (slate, indigo, purple, emerald…) are remapped here so
-// every component, including older modals, inherits one palette:
-//   neutral  → "slate"   (cool paper greys with a faint green cast)
-//   brand    → "indigo"  (aubergine; used for primary actions and the sidebar)
-//   support  → "purple"/"violet"/"blue" (dusty harbour blue; organic content, info)
-//   money    → "emerald" (deep ledger green)
+// CreatorOps design tokens: "a private ledger for talent".
+// The stock Tailwind ramps are remapped here so every component, including
+// older modals, inherits one palette:
+//   neutral → "slate"/"gray"  (graphite on cool porcelain)
+//   brand   → "indigo"        (bottle green; primary actions, active states)
+//   support → "purple"/"blue" (harbour blue; organic content, info)
+//   money   → "emerald"       (ledger green; paid, positive)
+//   cut     → "amber"         (brass; only the agency's share)
 
 const neutral = {
-  50: '#F6F7F5',
-  100: '#EEF0EC',
-  200: '#E1E4DF',
-  300: '#C9CDC6',
-  400: '#9BA19A',
-  500: '#6E756E',
-  600: '#535A54',
-  700: '#3E443F',
-  800: '#2A2F2B',
-  900: '#1C201D',
-  950: '#121513',
+  50: '#F7F8F8',
+  100: '#EFF1F1',
+  200: '#E3E6E7',
+  300: '#CDD2D4',
+  400: '#9CA3A7',
+  500: '#6C7479',
+  600: '#51585D',
+  700: '#3D4347',
+  800: '#292E31',
+  900: '#1A1E20',
+  950: '#101315',
 };
 
-const aubergine = {
-  50: '#F8F3F7',
-  100: '#EFE4ED',
-  200: '#DEC8DA',
-  300: '#C39EBD',
-  400: '#A1709A',
-  500: '#804C78',
-  600: '#663A61',
-  700: '#512C4D',
-  800: '#3C2040',
-  900: '#2C1730',
-  950: '#1D0F20',
+const bottle = {
+  50: '#EFF5F2',
+  100: '#DDEAE3',
+  200: '#BAD4C6',
+  300: '#8DB6A1',
+  400: '#5C9179',
+  500: '#3B715B',
+  600: '#2B5B49',
+  700: '#1E4A3B',
+  800: '#183D31',
+  900: '#123027',
+  950: '#0A1D17',
+};
+
+const brass = {
+  50: '#FBF7EF',
+  100: '#F4EBD8',
+  200: '#E8D5AE',
+  300: '#D6B77D',
+  400: '#C09A5C',
+  500: '#A8834A',
+  600: '#8C6A3B',
+  700: '#6F5331',
+  800: '#55402A',
+  900: '#433324',
+  950: '#261C13',
 };
 
 const harbour = {
@@ -71,7 +86,10 @@ export default {
       colors: {
         slate: neutral,
         gray: neutral,
-        indigo: aubergine,
+        indigo: bottle,
+        amber: brass,
+        brass,
+        bottle,
         purple: harbour,
         violet: harbour,
         blue: harbour,
@@ -79,19 +97,19 @@ export default {
         emerald: ledger,
         green: ledger,
 
-        bg: '#F4F5F2',
+        bg: '#F3F5F5',
         surface: '#FFFFFF',
-        border: '#E3E5E0',
+        border: '#E1E5E6',
         ink: {
-          DEFAULT: '#1B1E1C',
-          muted: '#626963',
-          light: '#959B95',
+          DEFAULT: '#16191B',
+          muted: '#5E666B',
+          light: '#949BA0',
         },
         accent: {
-          DEFAULT: '#512C4D',
-          hover: '#3C2040',
-          light: '#F8F3F7',
-          deep: '#2C1730',
+          DEFAULT: '#1E4A3B',
+          hover: '#183D31',
+          light: '#EFF5F2',
+          deep: '#0F2620',
         },
         warn: {
           DEFAULT: '#B42318',
@@ -116,17 +134,21 @@ export default {
         black: '650',
       },
       borderRadius: {
-        xl: '10px',
-        '2xl': '12px',
-        '3xl': '14px',
+        xl: '12px',
+        '2xl': '16px',
+        '3xl': '20px',
+      },
+      letterSpacing: {
+        tightest: '-0.03em',
       },
       boxShadow: {
-        subtle: '0 1px 0 rgba(27, 30, 28, 0.04)',
-        card: '0 1px 2px rgba(27, 30, 28, 0.05)',
-        lg: '0 8px 24px -8px rgba(29, 15, 32, 0.18)',
-        xl: '0 16px 40px -12px rgba(29, 15, 32, 0.22)',
-        '2xl': '0 24px 56px -16px rgba(29, 15, 32, 0.30), 0 0 0 1px rgba(27, 30, 28, 0.05)',
-        modal: '0 24px 56px -16px rgba(29, 15, 32, 0.30), 0 0 0 1px rgba(27, 30, 28, 0.05)',
+        raised: '0 1px 2px rgba(22, 25, 27, 0.04), 0 4px 12px -4px rgba(22, 25, 27, 0.06)',
+        subtle: '0 1px 0 rgba(22, 25, 27, 0.04)',
+        card: '0 1px 2px rgba(22, 25, 27, 0.05)',
+        lg: '0 8px 24px -8px rgba(16, 24, 22, 0.18)',
+        xl: '0 16px 40px -12px rgba(16, 24, 22, 0.22)',
+        '2xl': '0 24px 56px -16px rgba(16, 24, 22, 0.30), 0 0 0 1px rgba(22, 25, 27, 0.05)',
+        modal: '0 24px 56px -16px rgba(16, 24, 22, 0.30), 0 0 0 1px rgba(22, 25, 27, 0.05)',
       },
     },
   },

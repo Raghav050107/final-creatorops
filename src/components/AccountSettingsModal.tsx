@@ -52,7 +52,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   const [passwordLoading, setPasswordLoading] = useState(false);
 
   // Agency & Team Form
-  const [agencyName, setAgencyName] = useState(agency?.name || 'Unseen Hours');
+  const [agencyName, setAgencyName] = useState(agency?.name || '');
   const [editingManager, setEditingManager] = useState<Manager | null>(null);
   const [editManagerName, setEditManagerName] = useState('');
   const [editManagerEmail, setEditManagerEmail] = useState('');
@@ -219,7 +219,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-xl w-full overflow-hidden flex flex-col max-h-[90vh]">
         
         {/* Modal Header */}
@@ -227,10 +227,10 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
           <div className="flex items-center gap-2">
             <div>
               <h3 className="display text-[22px] leading-tight text-ink">Account and workspace</h3>
-              <p className="mt-0.5 text-[13px] text-ink-muted">{agency?.name || 'Unseen Hours'}</p>
+              <p className="mt-0.5 text-[13px] text-ink-muted">{agency?.name || 'Your agency'}</p>
             </div>
           </div>
-          <button onClick={onClose} className="icon-btn" aria-label="Close">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -339,9 +339,9 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               <div className="p-3 bg-slate-50 border border-border rounded-xl flex items-center justify-between text-xs">
                 <div>
                   <p className="font-bold text-ink">Role</p>
-                  <p className="text-[10px] text-slate-500 capitalize">{user?.role || 'owner'}</p>
+                  <p className="text-[11.5px] text-slate-500 capitalize">{user?.role || 'owner'}</p>
                 </div>
-                <span className="px-2.5 py-1 bg-accent/10 text-accent font-extrabold text-[10px] rounded-full">
+                <span className="px-2.5 py-1 bg-accent/10 text-accent font-semibold text-[11.5px] rounded-full">
                   {user?.role || 'Owner'}
                 </span>
               </div>
@@ -475,7 +475,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-extrabold text-ink">Team Managers ({managers.length})</h4>
+                    <h4 className="text-xs font-semibold text-ink">Team Managers ({managers.length})</h4>
                     <p className="text-[12.5px] text-ink-muted">Who can sign in to this workspace.</p>
                   </div>
                   <button
@@ -606,7 +606,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                         <img loading="lazy" decoding="async" src={m.avatarUrl} alt={m.name} className="w-8 h-8 rounded-full border border-border object-cover" />
                         <div>
                           <p className="font-bold text-ink">{m.name}</p>
-                          <p className="text-[10px] text-slate-500">{m.email} • <span className="font-bold text-accent">{m.role}</span></p>
+                          <p className="text-[11.5px] text-slate-500">{m.email} • <span className="font-bold text-accent">{m.role}</span></p>
                         </div>
                       </div>
 

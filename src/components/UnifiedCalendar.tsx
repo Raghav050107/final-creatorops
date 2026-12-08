@@ -255,7 +255,7 @@ export const UnifiedCalendar: React.FC<UnifiedCalendarProps> = ({
                         className={`group/item rounded-md border px-2 py-1.5 text-[12px] leading-snug ${
                           isOrganic ? 'border-purple-200 bg-purple-50' : 'border-border bg-white'
                         }`}
-                        style={{ boxShadow: `inset 2px 0 0 ${creator?.colorCode || '#9BA19A'}` }}
+                        style={{ boxShadow: `inset 2px 0 0 ${creator?.colorCode || '#9CA3A7'}` }}
                       >
                         <div className="flex items-start gap-1">
                           <p className={`flex-1 truncate font-medium ${isLive ? 'text-ink-muted line-through decoration-ink-light' : 'text-ink'}`}>

@@ -28,12 +28,12 @@ export const STAGES: DealStage[] = ['Inbound', 'Negotiating', 'Signed', 'In Prog
 
 // One tonal ramp: stages are a sequence, so colour deepens as a deal moves right.
 export const STAGE_TONE: Record<DealStage, string> = {
-  Inbound: '#9BA19A',
-  Negotiating: '#C39EBD',
-  Signed: '#A1709A',
-  'In Progress': '#804C78',
-  Delivered: '#512C4D',
-  Paid: '#2F6B4F',
+  Inbound: '#B4BBBF',
+  Negotiating: '#8DB6A1',
+  Signed: '#5C9179',
+  'In Progress': '#2B5B49',
+  Delivered: '#A8834A',
+  Paid: '#123027',
 };
 
 const shortDate = (iso?: string) =>
@@ -194,14 +194,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
             <section
               key={stage}
               aria-label={stage}
-              className="flex w-[272px] shrink-0 flex-col rounded-xl bg-slate-100/70"
+              className="flex w-[284px] shrink-0 flex-col rounded-2xl border border-border/70 bg-[#ECEFEF]/60"
             >
               <header className="px-3.5 pb-3 pt-3.5">
-                <div className="mb-3 h-[3px] rounded-full" style={{ backgroundColor: STAGE_TONE[stage] }} />
                 <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-[13.5px] font-medium text-ink">
+                  <h2 className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: STAGE_TONE[stage] }} />
                     {stage}
-                    <span className="ml-1.5 text-ink-light">{stageDeals.length}</span>
+                    <span className="text-ink-light">{stageDeals.length}</span>
                   </h2>
                   <span className="figure text-[15px] text-ink-muted">{formatINR(stageTotal)}</span>
                 </div>
@@ -223,14 +223,14 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                     return (
                       <article
                         key={deal.id}
-                        className="group rounded-[10px] border border-border bg-white p-3.5 shadow-card transition-shadow hover:shadow-lg focus-within:shadow-lg"
+                        className="group rounded-xl border border-border bg-white p-4 shadow-[0_1px_2px_rgba(22,25,27,0.04)] transition-[box-shadow,border-color] duration-200 hover:border-slate-300 hover:shadow-[0_8px_24px_-12px_rgba(16,24,22,0.22)] focus-within:border-slate-300"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h3 className="truncate text-[14.5px] font-medium leading-snug text-ink">{deal.brandName}</h3>
                             <p className="truncate text-[12.5px] text-ink-muted">{deal.brandContact}</p>
                           </div>
-                          <span className="figure shrink-0 text-[17px] leading-snug text-ink">{formatINR(deal.value)}</span>
+                          <span className="figure shrink-0 text-[18px] leading-snug text-ink">{formatINR(deal.value)}</span>
                         </div>
 
                         <div className="mt-3.5 flex items-center justify-between gap-2">
@@ -252,11 +252,21 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                                 {shortDate(deal.targetLiveDate)}
                               </span>
                             )}
-                            <span title="Agency cut">{deal.commissionPct}%</span>
                           </div>
                         </div>
 
-                        <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2.5">
+                        <div className="mt-3.5" title={`Agency ${deal.commissionPct}% · creator ${100 - deal.commissionPct}%`}>
+                          <div className="split-bar">
+                            <span className="cut" style={{ width: `${deal.commissionPct}%` }} />
+                            <span className="share" style={{ width: `${100 - deal.commissionPct}%` }} />
+                          </div>
+                          <div className="mt-1.5 flex justify-between gap-2 whitespace-nowrap text-[11.5px] tabular-nums text-ink-light">
+                            <span>Agency <span className="text-brass-700">{formatINR(Math.round((deal.value * deal.commissionPct) / 100))}</span></span>
+                            <span>Creator <span className="text-ink-muted">{formatINR(Math.round((deal.value * (100 - deal.commissionPct)) / 100))}</span></span>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 flex items-center gap-1 border-t border-slate-100 pt-2">
                           <select
                             value={deal.stage}
                             onChange={(e) => onUpdateDealStage(deal.id, e.target.value as DealStage)}
@@ -328,7 +338,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
       {/* Notes */}
       {activeNotesModalDeal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-accent-deep/40 p-4 backdrop-blur-[2px]"
+          className="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4"
           onClick={(e) => e.target === e.currentTarget && setActiveNotesModalDealId(null)}
         >
           <div className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -340,7 +350,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                   {activeNotesModalDeal.stage}, <span className="text-ink">{formatINR(activeNotesModalDeal.value)}</span>
                 </p>
               </div>
-              <button onClick={() => setActiveNotesModalDealId(null)} className="icon-btn" aria-label="Close notes">
+              <button onClick={() => setActiveNotesModalDealId(null)} className="icon-btn" data-close aria-label="Close notes">
                 <X className="h-5 w-5" />
               </button>
             </div>

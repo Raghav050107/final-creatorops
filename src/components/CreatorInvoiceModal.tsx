@@ -186,8 +186,8 @@ export const CreatorInvoiceModal: React.FC<CreatorInvoiceModalProps> = ({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-accent-deep/40 p-4 backdrop-blur-[2px] sm:items-center">
-      <div role="dialog" aria-modal="true" aria-labelledby="invoice-title" className="my-auto flex w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-modal">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto modal-overlay p-4 sm:items-center">
+      <div role="dialog" aria-modal="true" aria-labelledby="invoice-title" className="my-auto flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-modal">
         <div className="flex items-center justify-between gap-3 border-b border-border px-6 pb-4 pt-5">
           <h3 id="invoice-title" className="display text-[22px] leading-tight text-ink">
             Invoice{creator ? ` from ${creator.name}` : ''}
@@ -197,7 +197,7 @@ export const CreatorInvoiceModal: React.FC<CreatorInvoiceModalProps> = ({
               <Printer className="h-4 w-4" />
               {busy ? 'Preparing…' : 'Print or save PDF'}
             </button>
-            <button onClick={onClose} className="icon-btn" aria-label="Close">
+            <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>

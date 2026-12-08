@@ -17,9 +17,9 @@ interface CreatorRosterProps {
 }
 
 const PAYMENT_DOT: Record<PaymentStatusType, string> = {
-  'Invoice Pending': '#C08A1E',
+  'Invoice Pending': '#A8834A',
   'Invoice Sent': '#527593',
-  'Payment Processing': '#804C78',
+  'Payment Processing': '#3B715B',
   'Paid & Completed': '#2F6B4F',
   Overdue: '#B42318',
 };
@@ -117,9 +117,9 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
             {/* Identity and totals */}
             <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-5 pt-6">
               <div className="flex min-w-[240px] flex-1 items-center gap-4">
-                <img loading="lazy" decoding="async" src={creator.photoUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+                <img loading="lazy" decoding="async" src={creator.photoUrl} alt="" className="h-14 w-14 rounded-full object-cover ring-1 ring-border ring-offset-2" />
                 <div className="min-w-0">
-                  <h2 className="display text-[24px] leading-tight text-ink">{creator.name}</h2>
+                  <h2 className="display text-[28px] leading-tight tracking-tight text-ink">{creator.name}</h2>
                   <p className="mt-0.5 text-[13px] text-ink-muted">
                     <span className={isExclusive ? 'text-accent' : ''}>{isExclusive ? 'Exclusive' : 'Non-exclusive'}</span>
                     <span className="mx-1.5 text-ink-light">/</span>
@@ -129,9 +129,17 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
               </div>
 
               <dl className="flex gap-8">
-                <div>
+                <div className="min-w-[150px]">
                   <dt className="text-[12.5px] text-ink-muted">Deal value</dt>
                   <dd className="figure mt-0.5 text-[20px] text-ink">{formatINR(gross)}</dd>
+                  <div className="split-bar mt-2 h-1" title={`Creator ${formatINR(netPayout)} · agency ${formatINR(gross - netPayout)}`}>
+                    {gross > 0 && (
+                      <>
+                        <span className="cut" style={{ width: `${((gross - netPayout) / gross) * 100}%` }} />
+                        <span className="share" style={{ width: `${(netPayout / gross) * 100}%` }} />
+                      </>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <dt className="text-[12.5px] text-ink-muted">Creator share</dt>
@@ -168,7 +176,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
             </div>
 
             {/* Rate card */}
-            <div className="flex flex-wrap items-center gap-x-10 gap-y-3 border-y border-border bg-slate-50/70 px-6 py-3.5 text-[13px]">
+            <div className="flex flex-wrap items-center gap-x-10 gap-y-3 border-y border-border bg-slate-50/60 px-6 py-3.5 text-[13px]">
               <span className="font-medium text-ink">Rate card</span>
               <span className="text-ink-muted">
                 Instagram reel <span className="ml-1 tabular-nums text-ink">{formatINR(creator.instaReelRate || 25000)}</span>

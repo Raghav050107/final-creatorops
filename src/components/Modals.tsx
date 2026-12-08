@@ -1,16 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import type { Creator, Deal, DealStage, Deliverable, DeliverableStatus, DeliverableType, PlatformType, ContentCategory, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
 import { X, Mail, Shield, Tag, Camera, Video, Check } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const PRESET_COLORS = [
-  '#4F46E5', // Indigo Sapphire
-  '#EC4899', // Rose Pink
-  '#10B981', // Emerald Green
-  '#8B5CF6', // Purple Violet
-  '#F59E0B', // Amber Yellow
-  '#06B6D4', // Cyan Blue
-  '#EF4444', // Red Crimson
-  '#6366F1'  // Blue Indigo
+  '#1E4A3B', // bottle green
+  '#A8834A', // brass
+  '#405D78', // harbour
+  '#8E4B5A', // claret
+  '#5C9179', // sage
+  '#6B5B95', // heather
+  '#B0683A', // umber
+  '#3D4347'  // graphite
 ];
 
 // 1. Add Creator Modal
@@ -82,13 +83,13 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-md w-full overflow-hidden">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="display text-[22px] leading-tight text-ink">Add a creator</h3>
           </div>
-          <button onClick={onClose} className="icon-btn">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -139,7 +140,7 @@ export const AddCreatorModal: React.FC<AddCreatorModalProps> = ({
 
           {/* Rate Card Inputs Section */}
           <div className="p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl space-y-2.5">
-            <label className="block text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+            <label className="block text-xs font-semibold text-indigo-950 flex items-center gap-1.5">
               <Tag className="w-4 h-4 text-accent" />
               <span>Rate card</span>
             </label>
@@ -318,20 +319,20 @@ export const EditRateCardModal: React.FC<EditRateCardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-150">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden animate-in fade-in zoom-in duration-150">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="display text-[22px] leading-tight text-ink">Rates for {creator.name}</h3>
           </div>
-          <button onClick={onClose} className="icon-btn">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="p-3 bg-indigo-50/80 border border-indigo-100 rounded-xl space-y-3">
-            <label className="block text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+            <label className="block text-xs font-semibold text-indigo-950 flex items-center gap-1.5">
               <Tag className="w-4 h-4 text-accent" />
               <span>Prices</span>
             </label>
@@ -492,11 +493,11 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-md w-full overflow-hidden">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <h3 className="display text-[22px] leading-tight text-ink">New deal</h3>
-          <button onClick={onClose} className="icon-btn">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -715,11 +716,11 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-md w-full overflow-hidden">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <h3 className="display text-[22px] leading-tight text-ink">Schedule a post</h3>
-          <button onClick={onClose} className="icon-btn">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -912,7 +913,8 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
   isOpen,
   onClose
 }) => {
-  const [recipientEmail, setRecipientEmail] = useState('admin@unseenhours.com');
+  const { user } = useAuth();
+  const [recipientEmail, setRecipientEmail] = useState(user?.email || '');
   const [sentSuccess, setSentSuccess] = useState(false);
 
   if (!isOpen) return null;
@@ -927,13 +929,13 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-accent-deep/40 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-xl border border-border shadow-modal max-w-lg w-full overflow-hidden">
+    <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-lg w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
           <div className="flex items-center gap-2">
             <h3 className="display text-[22px] leading-tight text-ink">Overdue digest</h3>
           </div>
-          <button onClick={onClose} className="icon-btn">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -971,11 +973,11 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
                     <div key={deliv.id} className="py-2 text-xs flex items-center justify-between">
                       <div>
                         <p className="font-bold text-ink">{deliv.title}</p>
-                        <p className="text-[10px] text-slate-500">
+                        <p className="text-[11.5px] text-slate-500">
                           {creator?.name} • {deal?.brandName || 'Direct'}
                         </p>
                       </div>
-                      <span className="text-[10px] font-bold text-warn bg-warn-bg px-2 py-0.5 rounded border border-warn-border">
+                      <span className="text-[11.5px] font-bold text-warn bg-warn-bg px-2 py-0.5 rounded border border-warn-border">
                         Live date {deliv.targetLiveDate || deliv.dueDate}
                       </span>
                     </div>

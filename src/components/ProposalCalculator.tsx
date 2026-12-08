@@ -97,7 +97,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
     setDeliverables(deliverables.map(item => item.id === id ? { ...item, quantity: Math.max(1, newQty) } : item));
   };
 
-  // Base rate set is the gross quote for the brand. Agency cut (Unseen Hours Cut) is deducted from the gross rate.
+  // Base rate set is the gross quote for the brand. The agency cut is deducted from the gross rate.
   const grossBaseTotal = deliverables.reduce((sum, item) => sum + (item.unitPrice * item.quantity), 0);
   const discountAmount = (grossBaseTotal * bundleDiscountPct) / 100;
   const finalBrandQuote = grossBaseTotal - discountAmount;
@@ -124,7 +124,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
       text += `Package discount (${bundleDiscountPct}%): -${formatINR(discountAmount)}\n`;
     }
     text += `Total: ${formatINR(finalBrandQuote)}\n`;
-    text += `Includes production, publishing and Unseen Hours agency rights.\n\n`;
+    text += `Includes production, publishing and ${agency.name || 'agency'} usage rights.\n\n`;
     text += `If this works for you, we'll confirm live dates for each deliverable.`;
 
     return text;
@@ -151,7 +151,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
   };
 
   return (
-    <div className="mx-auto grid max-w-[1180px] gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="mx-auto grid max-w-[1180px] grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       {/* Quote sheet */}
       <div className="space-y-6">
         <section className="panel p-6">
@@ -186,7 +186,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
                 <button
                   key={preset.label}
                   onClick={() => handleAddPreset(preset)}
-                  className="h-9 rounded-md border border-border bg-white px-3 text-[13px] text-ink transition-colors hover:border-indigo-300 hover:bg-indigo-50"
+                  className="h-9 rounded-md border border-border bg-white px-3 text-[13px] text-ink transition-colors hover:border-slate-300 hover:bg-slate-50"
                 >
                   {preset.label}
                 </button>
@@ -197,7 +197,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
 
         <section className="panel overflow-hidden">
           <div className="flex items-baseline justify-between px-6 pb-3 pt-5">
-            <h2 className="text-[14px] font-medium text-ink">
+            <h2 className="text-[14.5px] font-semibold text-ink">
               Line items <span className="text-ink-light">{deliverables.length}</span>
             </h2>
             <span className="text-[13px] text-ink-muted">
@@ -280,7 +280,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
 
         <section className="panel p-6">
           <div className="flex items-baseline justify-between">
-            <h2 className="text-[14px] font-medium text-ink">Proposal text</h2>
+            <h2 className="text-[14.5px] font-semibold text-ink">Proposal text</h2>
             <button onClick={handleCopyProposal} className="flex items-center gap-1.5 text-[13px] text-accent hover:underline">
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
               {copied ? 'Copied' : 'Copy'}
@@ -312,20 +312,24 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
                 value={bundleDiscountPct}
                 onChange={(e) => setBundleDiscountPct(Number(e.target.value))}
                 aria-label="Package discount"
-                className="mt-2 w-full accent-[#512C4D]"
+                className="mt-2 w-full accent-[#1E4A3B]"
               />
             </div>
           </dl>
 
           <div className="my-5 border-y border-border py-5">
             <p className="text-[13px] text-ink-muted">Brand pays</p>
-            <p className="figure mt-1 text-[40px] leading-none text-ink">{formatINR(finalBrandQuote)}</p>
+            <p className="figure mt-2 text-[44px] leading-none tracking-tight text-ink">{formatINR(finalBrandQuote)}</p>
+            <div className="split-bar mt-5 h-2">
+              <span className="cut transition-[width] duration-300" style={{ width: `${commissionPct}%` }} />
+              <span className="share transition-[width] duration-300" style={{ width: `${100 - commissionPct}%` }} />
+            </div>
           </div>
 
           <dl className="space-y-4 text-[13.5px]">
             <div>
               <div className="flex justify-between">
-                <dt className="text-ink-muted">Agency cut {commissionPct}%</dt>
+                <dt className="flex items-center gap-2 text-ink-muted"><span className="h-2 w-2 rounded-full bg-brass-400" />Agency cut {commissionPct}%</dt>
                 <dd className="tabular-nums text-ink">{formatINR(agencyCutAmount)}</dd>
               </div>
               <input
@@ -336,11 +340,11 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
                 value={commissionPct}
                 onChange={(e) => setCommissionPct(Number(e.target.value))}
                 aria-label="Agency cut percentage"
-                className="mt-2 w-full accent-[#512C4D]"
+                className="mt-2 w-full accent-[#A8834A]"
               />
             </div>
             <div className="flex justify-between">
-              <dt className="font-medium text-ink">Creator share</dt>
+              <dt className="flex items-center gap-2 font-medium text-ink"><span className="h-2 w-2 rounded-full bg-accent" />Creator share</dt>
               <dd className="tabular-nums font-medium text-ink">{formatINR(netCreatorPayout)}</dd>
             </div>
           </dl>

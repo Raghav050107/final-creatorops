@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Smartphone, ArrowRight } from 'lucide-react';
+import { ProductMark } from './Sidebar';
 
 // Demo shortcuts only in local development: in production the demo accounts
 // have a different password, and the sign-in page shouldn't list accounts.
@@ -90,61 +91,66 @@ export const AuthPage: React.FC = () => {
 
   return (
     <div className="grid min-h-screen bg-bg lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      {/* Brand panel */}
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-accent-deep p-12 text-indigo-100 lg:flex">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-indigo-100 text-[13px] font-semibold text-accent-deep">
-            UH
-          </div>
-          <span className="text-[15px] font-medium text-white">Unseen Hours</span>
-        </div>
-
-        <div className="max-w-[26rem]">
-          <h1 className="display text-[56px] leading-[1.02] text-white">
-            Talent operations for Unseen Hours
-          </h1>
-          <p className="mt-6 text-[15px] leading-relaxed text-indigo-200/90">
-            Brand deals, posting dates and creator payouts in one workspace that stays in sync
-            between your laptop and phone.
-          </p>
-        </div>
-
-        <dl className="grid max-w-md grid-cols-3 gap-6 border-t border-white/10 pt-6 text-[13px]">
-          <div>
-            <dt className="text-indigo-300">Pipeline</dt>
-            <dd className="mt-1 text-white">Inbound to paid</dd>
-          </div>
-          <div>
-            <dt className="text-indigo-300">Calendar</dt>
-            <dd className="mt-1 text-white">Every live date</dd>
-          </div>
-          <div>
-            <dt className="text-indigo-300">Payouts</dt>
-            <dd className="mt-1 text-white">Cut and invoices</dd>
-          </div>
-        </dl>
-
-        {/* Faint monogram arc, the only decoration on the page */}
-        <svg
+      {/* Product panel: a worked deal statement is the whole pitch. */}
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-accent-deep p-12 text-white lg:flex xl:p-16">
+        <div
           aria-hidden
-          viewBox="0 0 400 400"
-          className="pointer-events-none absolute -right-28 top-1/2 h-[520px] w-[520px] -translate-y-1/2 text-white/[0.04]"
-        >
-          <path d="M110 60v170a90 90 0 0 0 180 0V60" fill="none" stroke="currentColor" strokeWidth="56" strokeLinecap="round" />
-        </svg>
+          className="pointer-events-none absolute inset-0 opacity-[0.5]"
+          style={{
+            backgroundImage:
+              'radial-gradient(120% 70% at 100% 0%, rgba(92,145,121,0.28) 0%, transparent 60%), radial-gradient(80% 60% at 0% 100%, rgba(192,154,92,0.12) 0%, transparent 70%)',
+          }}
+        />
+        <ProductMark inverted className="relative" />
+
+        <div className="relative max-w-[30rem]">
+          <h1 className="display text-[52px] leading-[1.04] tracking-tight text-white xl:text-[60px]">
+            Every brand deal, from first email to final payout.
+          </h1>
+          <p className="mt-6 max-w-[26rem] text-[15px] leading-relaxed text-white/65">
+            CreatorOps is the back office for talent agencies: the pipeline, the posting calendar, your
+            commission and each creator's payout, kept in one ledger your whole team shares.
+          </p>
+
+          <figure className="mt-12 rounded-2xl border border-white/10 bg-white/[0.04] p-6 backdrop-blur-sm">
+            <div className="flex items-baseline justify-between gap-4">
+              <div>
+                <p className="text-[13px] text-white/50">Glow &amp; Co. × Aanya Rao</p>
+                <p className="mt-0.5 text-[13px] text-white/80">3 Reels and 2 Stories · Paid</p>
+              </div>
+              <p className="figure text-[30px] leading-none text-white">₹4,80,000</p>
+            </div>
+            <div className="mt-5 flex h-1.5 overflow-hidden rounded-full bg-white/10">
+              <span className="h-full bg-brass-300" style={{ width: '20%' }} />
+              <span className="h-full bg-bottle-300" style={{ width: '80%' }} />
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-4 text-[13px]">
+              <div>
+                <dt className="flex items-center gap-2 text-white/50">
+                  <span className="h-2 w-2 rounded-full bg-brass-300" /> Agency, 20%
+                </dt>
+                <dd className="figure mt-1 text-[20px] text-white">₹96,000</dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-2 text-white/50">
+                  <span className="h-2 w-2 rounded-full bg-bottle-300" /> Creator payout
+                </dt>
+                <dd className="figure mt-1 text-[20px] text-white">₹3,84,000</dd>
+              </div>
+            </dl>
+            <figcaption className="sr-only">An example deal split into the agency's commission and the creator's payout.</figcaption>
+          </figure>
+        </div>
+
+        <p className="relative text-[12.5px] text-white/40">Works on laptop and phone. Your data stays in your agency's workspace.</p>
       </section>
 
       {/* Form */}
       <section className="flex items-center justify-center px-5 py-12 sm:px-10">
         <div className="w-full max-w-[380px]">
-          <div className="mb-10 flex items-center gap-3 lg:hidden">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-accent-deep text-[13px] font-semibold text-indigo-100">
-              UH
-            </div>
-            <span className="text-[15px] font-medium text-ink">Unseen Hours</span>
-          </div>
+          <ProductMark className="mb-12 lg:hidden" />
 
-          <h2 className="display text-[34px] leading-tight text-ink">
+          <h2 className="display text-[40px] leading-[1.05] tracking-tight text-ink">
             {mode === 'login' ? 'Sign in' : mode === 'code' ? 'Sign in with a code' : 'Create an agency'}
           </h2>
           <p className="mt-2 text-[14px] text-ink-muted">
@@ -175,7 +181,7 @@ export const AuthPage: React.FC = () => {
           {mode === 'code' ? (
             <form onSubmit={handleCodeSubmit} className="mt-8 space-y-4">
               {error && (
-                <div role="alert" className="rounded-md border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
+                <div role="alert" className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
                   {error}
                 </div>
               )}
@@ -192,14 +198,14 @@ export const AuthPage: React.FC = () => {
                   className="field text-center text-[18px] tracking-[0.2em]"
                 />
               </Field>
-              <button type="submit" disabled={loading || code.replace(/[^A-Za-z0-9]/g, '').length < 8} className="btn-primary h-10 w-full">
+              <button type="submit" disabled={loading || code.replace(/[^A-Za-z0-9]/g, '').length < 8} className="btn-primary h-11 w-full text-[14.5px]">
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
           ) : (
           <form onSubmit={handleSubmit} className="mt-8 space-y-4">
             {error && (
-              <div role="alert" className="rounded-md border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
+              <div role="alert" className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
                 {error}
               </div>
             )}
@@ -253,7 +259,7 @@ export const AuthPage: React.FC = () => {
               />
             </Field>
 
-            <button type="submit" disabled={loading} className="btn-primary h-10 w-full">
+            <button type="submit" disabled={loading} className="btn-primary h-11 w-full text-[14.5px]">
               {mode === 'login' ? (loading ? 'Signing in…' : 'Sign in') : loading ? 'Creating agency…' : 'Create agency'}
             </button>
           </form>

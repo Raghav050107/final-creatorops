@@ -145,17 +145,50 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
 
   return (
     <div className="mx-auto max-w-[1180px] space-y-8">
-      {/* Figures */}
-      <section className="panel grid grid-cols-2 lg:grid-cols-4">
-        <Figure label="Open pipeline" value={formatINR(pipelineValue)} note={`${openDeals.length} deals not yet paid`} />
-        <Figure label="Paid to date" value={formatINR(paidValue)} note={`${paidDeals.length} deals closed`} />
-        <Figure label="Agency cut earned" value={formatINR(cutEarned)} note="From paid deals" />
-        <Figure
-          label="Overdue deliverables"
-          value={String(overdue.length)}
-          note={overdue.length ? 'Past their target live date' : 'Nothing is late'}
-          tone={overdue.length ? 'warn' : undefined}
-        />
+      {/* The ledger: what has been paid, split into the agency's cut and the creators' payouts. */}
+      <section className="panel grid overflow-hidden lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <div className="p-6 sm:p-8">
+          <p className="text-[13px] text-ink-muted">Paid to date</p>
+          <p className="figure mt-3 text-[44px] leading-none tracking-tight text-ink sm:text-[56px]">{formatINR(paidValue)}</p>
+          <p className="mt-3 text-[13px] text-ink-muted">
+            {paidDeals.length} deal{paidDeals.length === 1 ? '' : 's'} closed and paid
+          </p>
+
+          <div className="mt-7">
+            <div className="split-bar h-2" role="img" aria-label="Paid value split into agency cut and creator payouts">
+              {paidValue > 0 && (
+                <>
+                  <span className="cut" style={{ width: `${(cutEarned / paidValue) * 100}%` }} />
+                  <span className="share" style={{ width: `${((paidValue - cutEarned) / paidValue) * 100}%` }} />
+                </>
+              )}
+            </div>
+            <dl className="mt-4 grid grid-cols-2 gap-6">
+              <div>
+                <dt className="flex items-center gap-2 text-[13px] text-ink-muted">
+                  <span className="h-2 w-2 rounded-full bg-brass-400" /> Agency cut earned
+                </dt>
+                <dd className="figure mt-1.5 text-[24px] leading-none text-ink">{formatINR(cutEarned)}</dd>
+              </div>
+              <div>
+                <dt className="flex items-center gap-2 text-[13px] text-ink-muted">
+                  <span className="h-2 w-2 rounded-full bg-accent" /> Paid out to creators
+                </dt>
+                <dd className="figure mt-1.5 text-[24px] leading-none text-ink">{formatINR(paidValue - cutEarned)}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 border-t border-border lg:grid-cols-1 lg:border-l lg:border-t-0">
+          <Figure label="Open pipeline" value={formatINR(pipelineValue)} note={`${openDeals.length} deal${openDeals.length === 1 ? '' : 's'} not yet paid`} />
+          <Figure
+            label="Overdue deliverables"
+            value={String(overdue.length)}
+            note={overdue.length ? 'Past their target live date' : 'Nothing is late'}
+            tone={overdue.length ? 'warn' : undefined}
+          />
+        </div>
       </section>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -190,7 +223,7 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
         <div className="space-y-8">
           <section className="panel p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[14px] font-medium text-ink">Pipeline by stage</h2>
+              <h2 className="text-[14.5px] font-semibold text-ink">Pipeline by stage</h2>
               <button onClick={() => setActiveTab('deals')} className="text-[13px] text-accent hover:underline">
                 Board
               </button>
@@ -234,7 +267,7 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
 
           <section className="panel p-5">
             <div className="flex items-baseline justify-between">
-              <h2 className="text-[14px] font-medium text-ink">
+              <h2 className="text-[14.5px] font-semibold text-ink">
                 Roster <span className="text-ink-light">{agency.creators.length}</span>
               </h2>
               <button onClick={() => setActiveTab('creators')} className="text-[13px] text-accent hover:underline">
@@ -266,9 +299,9 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
 };
 
 const Figure: React.FC<{ label: string; value: string; note: string; tone?: 'warn' }> = ({ label, value, note, tone }) => (
-  <div className="min-w-0 border-border p-4 sm:p-5 [&:nth-child(-n+2)]:border-b [&:nth-child(odd)]:border-r lg:[&:not(:last-child)]:border-r lg:[&:nth-child(-n+2)]:border-b-0">
+  <div className="flex min-w-0 flex-col justify-center border-border p-5 first:border-r sm:p-7 lg:first:border-b lg:first:border-r-0">
     <p className="text-[13px] text-ink-muted">{label}</p>
-    <p className={`figure mt-2 text-[24px] leading-none sm:text-[32px] ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>{value}</p>
+    <p className={`figure mt-2 text-[28px] leading-none sm:text-[34px] ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>{value}</p>
     <p className="mt-2 text-[12.5px] text-ink-muted">{note}</p>
   </div>
 );
@@ -279,8 +312,8 @@ const SectionHead: React.FC<{ title: string; count: number; tone?: 'warn'; actio
   tone,
   action,
 }) => (
-  <div className="flex items-baseline justify-between px-5 pb-2 pt-4">
-    <h2 className={`text-[14px] font-medium ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>
+  <div className="flex items-baseline justify-between border-b border-border px-5 py-4">
+    <h2 className={`text-[14.5px] font-semibold ${tone === 'warn' ? 'text-warn' : 'text-ink'}`}>
       {title} <span className={tone === 'warn' ? 'text-warn/60' : 'text-ink-light'}>{count}</span>
     </h2>
     {action}

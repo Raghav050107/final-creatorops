@@ -63,14 +63,18 @@ export const RevenueDashboard: React.FC<RevenueDashboardProps> = ({ agency }) =>
 
       <section className="panel grid grid-cols-2 lg:grid-cols-4">
         <Figure label="Paid deal value" value={formatINR(paidValue)} note={`${paidDeals.length} paid deal${paidDeals.length === 1 ? '' : 's'}`} />
-        <Figure label="Agency cut earned" value={formatINR(cutEarned)} note="Kept by Unseen Hours" />
+        <Figure label="Agency cut earned" value={formatINR(cutEarned)} note={`Kept by ${agency.name || 'the agency'}`} />
         <Figure label="Paid to creators" value={formatINR(creatorPaid)} note="After the agency cut" />
         <Figure label="Cut still in pipeline" value={formatINR(cutExpected)} note={`From ${formatINR(openValue)} in open deals`} muted />
       </section>
 
       <section className="panel overflow-hidden">
-        <div className="px-6 pb-3 pt-5">
-          <h2 className="text-[14px] font-medium text-ink">By creator</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border px-6 py-4">
+          <h2 className="text-[14.5px] font-semibold text-ink">By creator</h2>
+          <p className="flex items-center gap-4 text-[12.5px] text-ink-muted">
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-brass-400" /> Agency cut</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-accent" /> Creator share</span>
+          </p>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13px]">
@@ -98,14 +102,17 @@ export const RevenueDashboard: React.FC<RevenueDashboardProps> = ({ agency }) =>
                   <td className="px-3 py-3.5 tabular-nums text-ink">{dealCount}</td>
                   <td className="px-3 py-3.5">
                     <div className="flex items-center gap-3">
-                      <div className="h-1.5 flex-1 rounded-full bg-slate-100">
-                        <div className="h-1.5 rounded-full bg-accent" style={{ width: `${(paidVal / maxPaid) * 100}%` }} />
+                      <div className="h-1.5 flex-1 rounded-full bg-slate-100" title={`Creator ${formatINR(share)} · agency ${formatINR(cut)}`}>
+                        <div className="flex h-1.5 overflow-hidden rounded-full" style={{ width: `${(paidVal / maxPaid) * 100}%` }}>
+                          <span className="h-full bg-brass-400" style={{ width: paidVal ? `${(cut / paidVal) * 100}%` : 0 }} />
+                          <span className="h-full flex-1 bg-accent" />
+                        </div>
                       </div>
                       <span className="w-24 text-right tabular-nums text-ink">{formatINR(paidVal)}</span>
                     </div>
                   </td>
                   <td className="px-3 py-3.5 text-right tabular-nums text-ink">{formatINR(share)}</td>
-                  <td className="px-6 py-3.5 text-right tabular-nums text-ink-muted">{formatINR(cut)}</td>
+                  <td className="px-6 py-3.5 text-right tabular-nums text-brass-700">{formatINR(cut)}</td>
                 </tr>
               ))}
             </tbody>
@@ -117,9 +124,9 @@ export const RevenueDashboard: React.FC<RevenueDashboardProps> = ({ agency }) =>
 };
 
 const Figure: React.FC<{ label: string; value: string; note: string; muted?: boolean }> = ({ label, value, note, muted }) => (
-  <div className="min-w-0 border-border p-4 sm:p-5 [&:nth-child(-n+2)]:border-b [&:nth-child(odd)]:border-r lg:[&:not(:last-child)]:border-r lg:[&:nth-child(-n+2)]:border-b-0">
+  <div className="min-w-0 border-border p-5 sm:p-6 [&:nth-child(-n+2)]:border-b [&:nth-child(odd)]:border-r lg:[&:not(:last-child)]:border-r lg:[&:nth-child(-n+2)]:border-b-0">
     <p className="text-[13px] text-ink-muted">{label}</p>
-    <p className={`figure mt-2 text-[24px] leading-none sm:text-[32px] ${muted ? 'text-ink-muted' : 'text-ink'}`}>{value}</p>
+    <p className={`figure mt-2.5 text-[26px] leading-none sm:text-[34px] ${muted ? 'text-ink-muted' : 'text-ink'}`}>{value}</p>
     <p className="mt-2 text-[12.5px] text-ink-muted">{note}</p>
   </div>
 );

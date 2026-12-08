@@ -67,7 +67,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-accent-deep/40 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center modal-overlay p-4"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div role="dialog" aria-modal="true" aria-labelledby="link-phone-title" className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -76,7 +76,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({ isOpen, onClose }) => {
             <h3 id="link-phone-title" className="display text-[22px] leading-tight text-ink">Link a phone</h3>
             <p className="mt-1 text-[13px] text-ink-muted">Signs the phone into your account. Both devices see the same data.</p>
           </div>
-          <button onClick={onClose} className="icon-btn" aria-label="Close">
+          <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="h-5 w-5" />
           </button>
         </div>

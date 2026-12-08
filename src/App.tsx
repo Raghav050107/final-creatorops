@@ -329,7 +329,7 @@ export const App: React.FC = () => {
           overdueCount={overdueCount}
         />
 
-        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
+        <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-10 sm:py-9">
           {activeTab === 'dashboard' && (
             <DashboardWidgets
               agency={agency}

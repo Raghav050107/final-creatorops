@@ -6,8 +6,8 @@
 
 @layer base {
   body {
-    background-color: #F4F5F2;
-    color: #1B1E1C;
+    background-color: #F3F5F5;
+    color: #16191B;
     font-family: 'Schibsted Grotesk', ui-sans-serif, system-ui, sans-serif;
     font-feature-settings: 'ss01';
     -webkit-font-smoothing: antialiased;
@@ -16,12 +16,12 @@
   }
 
   ::selection {
-    background: #DEC8DA;
-    color: #1D0F20;
+    background: #BAD4C6;
+    color: #0A1D17;
   }
 
   :focus-visible {
-    outline: 2px solid #804C78;
+    outline: 2px solid #3B715B;
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -54,20 +54,21 @@
   }
 
   .field {
-    @apply w-full rounded-md border border-border bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-light transition-colors;
-    @apply hover:border-slate-300 focus:border-accent focus:ring-2 focus:ring-indigo-100;
+    @apply w-full rounded-lg border border-border bg-white px-3 py-2 text-sm text-ink shadow-[0_1px_0_rgba(22,25,27,0.03)] placeholder:text-ink-light transition-[border-color,box-shadow];
+    @apply hover:border-slate-300 focus:border-accent focus:ring-[3px] focus:ring-accent/10;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-sm font-medium transition-[background-color,border-color,color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
+  /* The primary button has a faint top highlight so it reads as pressed metal, not a flat swatch. */
   .btn-primary {
-    @apply btn bg-accent text-white hover:bg-accent-hover;
+    @apply btn bg-accent text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.10),0_1px_2px_rgba(10,29,23,0.28)] hover:bg-accent-hover active:translate-y-px;
   }
 
   .btn-secondary {
-    @apply btn border border-border bg-white text-ink hover:border-slate-300 hover:bg-slate-50;
+    @apply btn border border-border bg-white text-ink shadow-[0_1px_0_rgba(22,25,27,0.04)] hover:border-slate-300 hover:bg-slate-50;
   }
 
   .btn-ghost {
@@ -75,11 +76,11 @@
   }
 
   .icon-btn {
-    @apply inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-light transition-colors hover:bg-slate-100 hover:text-ink;
+    @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-white hover:text-ink hover:shadow-[0_0_0_1px_#E1E5E6];
   }
 
   .panel {
-    @apply rounded-xl border border-border bg-surface;
+    @apply rounded-2xl border border-border bg-surface shadow-[0_1px_2px_rgba(22,25,27,0.03)];
   }
 
   .label {
@@ -87,16 +88,52 @@
   }
 
   .segmented {
-    @apply inline-flex items-center rounded-md border border-border bg-slate-50 p-0.5;
+    @apply inline-flex items-center rounded-lg border border-border bg-slate-100/70 p-0.5;
   }
 
   .segmented > button {
-    @apply rounded-[5px] px-2.5 py-1 text-[13px] text-ink-muted transition-colors hover:text-ink;
+    @apply rounded-md px-2.5 py-1 text-[13px] text-ink-muted transition-colors hover:text-ink;
   }
 
   .segmented > button[aria-pressed='true'] {
-    @apply bg-white text-ink shadow-[0_1px_2px_rgba(27,30,28,0.08)] ring-1 ring-border;
+    @apply bg-white text-ink shadow-[0_1px_2px_rgba(22,25,27,0.08)] ring-1 ring-border;
   }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-[20px] items-center justify-center rounded border border-border bg-white px-1 text-[11px] font-medium text-ink-light shadow-[0_1px_0_#E1E5E6];
+  }
+
+  /* The money split: what the brand pays, divided into the agency's cut (brass) and the creator's share (green). */
+  .split-bar {
+    @apply flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100;
+  }
+  .split-bar > .cut {
+    @apply h-full bg-brass-400;
+  }
+  .split-bar > .share {
+    @apply h-full bg-accent;
+  }
+}
+
+/* Dialogs: a graphite scrim, and the panel rises 6px as it opens. */
+.modal-overlay,
+.modal-scrim {
+  background: rgba(16, 19, 21, 0.38);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  animation: scrim-in 160ms ease-out;
+}
+
+.modal-overlay > * {
+  animation: dialog-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes scrim-in {
+  from { opacity: 0; }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
 }
 
 .tabular-nums,
@@ -104,11 +141,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-.hairline-b { border-bottom: 1px solid #E3E5E0; }
-.hairline-t { border-top: 1px solid #E3E5E0; }
-.hairline-r { border-right: 1px solid #E3E5E0; }
-.hairline-l { border-left: 1px solid #E3E5E0; }
-.hairline-all { border: 1px solid #E3E5E0; }
+.hairline-b { border-bottom: 1px solid #E1E5E6; }
+.hairline-t { border-top: 1px solid #E1E5E6; }
+.hairline-r { border-right: 1px solid #E1E5E6; }
+.hairline-l { border-left: 1px solid #E1E5E6; }
+.hairline-all { border: 1px solid #E1E5E6; }
 
 ::-webkit-scrollbar {
   width: 8px;
@@ -120,14 +157,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D5D9D2;
+  background: #D3D8DA;
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #9BA19A;
+  background: #9CA3A7;
   background-clip: padding-box;
 }
 
