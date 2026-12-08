@@ -15,12 +15,15 @@ export class ApiError extends Error {
   }
 }
 
-/** The request never got an answer (offline, server down). */
+/** The request never got an answer (offline, server down, or too slow). */
 export class NetworkError extends Error {
-  constructor() {
-    super("Can't reach the server. Check your connection and try again.");
+  constructor(message = "Can't reach the server. Check your connection and try again.") {
+    super(message);
   }
 }
+
+// No request waits forever: a stalled server shows an error instead of a spinner.
+const REQUEST_TIMEOUT_MS = 20_000;
 
 export interface AuthResult {
   token: string;
@@ -53,8 +56,9 @@ class ApiClient {
 
     let response: Response;
     try {
-      response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
-    } catch {
+      response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    } catch (err) {
+      if ((err as Error)?.name === 'TimeoutError') throw new NetworkError('The server took too long to answer. Try again.');
       throw new NetworkError();
     }
 
@@ -152,6 +156,13 @@ class ApiClient {
 
   nextInvoiceNumber() {
     return this.send<{ invoiceNo: string }>('POST', '/agency/invoice-number');
+  }
+
+  /** Live YouTube views for a video, looked up by the server with its own API key. */
+  getYouTubeStats(url: string) {
+    return this.request<{ views: number; likes: number; comments: number; fetchedAt: string }>(
+      `/youtube/video-stats?url=${encodeURIComponent(url)}`
+    );
   }
 
   /** Private subscribe link for the release calendar. Anyone with it can read the calendar. */

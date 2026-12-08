@@ -101,7 +101,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-1 transition-colors hover:bg-slate-100 sm:pr-3"
             >
               {avatar ? (
-                <img src={avatar} alt="" className="h-8 w-8 rounded-full object-cover ring-1 ring-border" />
+                <img decoding="async" src={avatar} alt="" className="h-8 w-8 rounded-full object-cover ring-1 ring-border" />
               ) : (
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-100 text-[12px] font-semibold text-accent">
                   {displayName.slice(0, 1)}
@@ -165,7 +165,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                         className="flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[13px] text-ink hover:bg-slate-50"
                       >
-                        <img src={m.avatarUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
+                        <img loading="lazy" decoding="async" src={m.avatarUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
                         <span className="flex-1 truncate">{m.name}</span>
                         {activeManager?.id === m.id && <Check className="h-4 w-4 text-accent" />}
                       </button>

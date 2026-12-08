@@ -88,7 +88,7 @@ export const RevenueDashboard: React.FC<RevenueDashboardProps> = ({ agency }) =>
                 <tr key={creator.id} className="hover:bg-slate-50/70">
                   <td className="px-6 py-3.5">
                     <div className="flex items-center gap-3">
-                      <img src={creator.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                      <img loading="lazy" decoding="async" src={creator.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
                       <div>
                         <p className="font-medium text-ink">{creator.name}</p>
                         <p className="text-[12px] text-ink-muted">{creator.platforms.join(', ')}</p>

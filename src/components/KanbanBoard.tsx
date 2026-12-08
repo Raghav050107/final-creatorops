@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Paged } from './Paged';
 import type { Agency, Creator, Deal, Deliverable, DealStage, CreatorRepresentationType, DealNote } from '../types/creatorops';
 import { Plus, Trash2, Search, Receipt, MessageSquare, CalendarPlus, X } from 'lucide-react';
 import { formatINR } from '../lib/format';
@@ -210,7 +211,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                 {stageDeals.length === 0 ? (
                   <p className="px-1.5 py-6 text-center text-[12.5px] text-ink-light">No deals</p>
                 ) : (
-                  stageDeals.map((deal) => {
+                  <Paged items={stageDeals}>{(visible) => visible.map((deal) => {
                     const attached = deal.creatorIds
                       .map((id) => creators.find((c) => c.id === id))
                       .filter(Boolean) as Creator[];
@@ -235,7 +236,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         <div className="mt-3.5 flex items-center justify-between gap-2">
                           <div className="flex -space-x-1.5">
                             {attached.map((c) => (
-                              <img
+                              <img loading="lazy" decoding="async"
                                 key={c.id}
                                 src={c.photoUrl}
                                 alt={c.name}
@@ -316,7 +317,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                         </div>
                       </article>
                     );
-                  })
+                  })}</Paged>
                 )}
               </div>
             </section>

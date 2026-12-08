@@ -603,7 +603,7 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
                   {managers.map(m => (
                     <div key={m.id} className="p-3 flex items-center justify-between hover:bg-slate-50">
                       <div className="flex items-center gap-2.5">
-                        <img src={m.avatarUrl} alt={m.name} className="w-8 h-8 rounded-full border border-border object-cover" />
+                        <img loading="lazy" decoding="async" src={m.avatarUrl} alt={m.name} className="w-8 h-8 rounded-full border border-border object-cover" />
                         <div>
                           <p className="font-bold text-ink">{m.name}</p>
                           <p className="text-[10px] text-slate-500">{m.email} • <span className="font-bold text-accent">{m.role}</span></p>

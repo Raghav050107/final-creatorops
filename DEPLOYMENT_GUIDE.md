@@ -31,11 +31,10 @@ that takes about a minute. Data is not affected.
 
 ## First sign-in
 
-On a new database the server creates the **Unseen Hours** agency with two
-accounts, `admin@unseenhours.com` and `sam@unseenhours.com`. In production
-their password is random and printed once in the server log (search the log
-for "Seeded demo accounts"), unless you set `SEED_ADMIN_PASSWORD`. Sign in,
-then change the password under Account settings.
+A fresh production database starts empty: there are no demo or test accounts
+on the live site. Open the site, choose "Create an agency" and sign up as the
+owner. (Locally, the demo agency is seeded with `admin@unseenhours.com` and
+`sam@unseenhours.com`, password `admin123`.)
 
 New agencies can sign up from the sign-in page.
 

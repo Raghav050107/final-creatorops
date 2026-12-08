@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Agency, Deliverable, Deal, Creator, DeliverableStatus } from '../types/creatorops';
 import { RefreshCw, Trash2 } from 'lucide-react';
-import { fetchYouTubeMetrics } from '../lib/youtube';
+import { api } from '../lib/api';
 import { formatINR } from '../lib/format';
 import { STAGES, STAGE_TONE } from './KanbanBoard';
 
@@ -64,10 +64,10 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
     if (!deliv.liveUrl) return;
     setLoadingFetchId(deliv.id);
     try {
-      const metrics = await fetchYouTubeMetrics(deliv.liveUrl);
+      const metrics = await api.getYouTubeStats(deliv.liveUrl);
       onUpdateDeliverableMetrics(deliv.id, metrics.views, metrics.likes, metrics.comments);
-    } catch {
-      alert('Views could not be fetched. Check that the live link is a YouTube video URL.');
+    } catch (err) {
+      alert((err as Error)?.message || 'Views could not be fetched.');
     } finally {
       setLoadingFetchId(null);
     }
@@ -92,7 +92,7 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
           <div className="mt-1 text-[11.5px] text-ink-muted">{date.month}</div>
         </div>
 
-        <img src={creator?.photoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+        <img loading="lazy" decoding="async" src={creator?.photoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-medium text-ink">{deliv.title}</p>
@@ -246,7 +246,7 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
                 const open = agency.deals.filter((d) => d.creatorIds.includes(c.id) && d.stage !== 'Paid').length;
                 return (
                   <li key={c.id} className="flex items-center gap-3 py-2">
-                    <img src={c.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+                    <img loading="lazy" decoding="async" src={c.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13.5px] font-medium text-ink">{c.name}</p>
                       <p className="truncate text-[12px] text-ink-muted">{c.platforms.join(', ')}</p>

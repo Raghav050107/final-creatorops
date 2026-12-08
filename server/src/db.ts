@@ -1,30 +1,14 @@
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
 import { IS_PROD } from './config';
 import { createStore, type Store } from './store';
 import type { DatabaseSchema, Agency, User, Creator, Deal, DealNote, Deliverable, Report } from './types';
 
 
-// The demo accounts use admin123 in development so the sign-in page's demo
-// buttons work. In production a fresh database gets a random password, printed
-// once, unless SEED_ADMIN_PASSWORD is set.
-function seedPassword(): string {
-  if (process.env.SEED_ADMIN_PASSWORD) return process.env.SEED_ADMIN_PASSWORD;
-  if (!IS_PROD) return 'admin123';
-  return crypto.randomBytes(12).toString('base64url');
-}
-let seededPassword = '';
-const INITIAL_PASSWORD_HASH = (() => {
-  // Hashing only when the seed is actually used keeps startup fast.
-  let hash = '';
-  return () => {
-    if (!hash) {
-      seededPassword = seedPassword();
-      hash = bcrypt.hashSync(seededPassword, 12);
-    }
-    return hash;
-  };
-})();
+// Demo data (sample agency, deals and the admin123 test accounts) is only for
+// local development. A fresh production database starts empty: the agency
+// owner signs up with "Create an agency", so no test account or default
+// password ever exists on the live site.
+const DEMO_PASSWORD = 'admin123';
 
 const SEED_DATA: DatabaseSchema = {
   agencies: [
@@ -318,14 +302,21 @@ class Database {
       console.log(`Database: ${this.store.description} (${this.data.agencies.length} agencies, ${this.data.users.length} users)`);
       return;
     }
-    const seed: DatabaseSchema = migrate(JSON.parse(JSON.stringify(SEED_DATA)));
-    for (const u of seed.users) u.passwordHash = INITIAL_PASSWORD_HASH();
+    let seed: DatabaseSchema;
+    if (IS_PROD) {
+      seed = migrate({ agencies: [], users: [] } as unknown as DatabaseSchema);
+    } else {
+      seed = migrate(JSON.parse(JSON.stringify(SEED_DATA)));
+      const hash = bcrypt.hashSync(DEMO_PASSWORD, 12);
+      for (const u of seed.users) u.passwordHash = hash;
+    }
     await this.store.save(seed);
     this.data = seed;
-    console.log(`Database: ${this.store.description} (new, seeded with the demo agency)`);
-    if (IS_PROD && !process.env.SEED_ADMIN_PASSWORD) {
-      console.warn(`Seeded demo accounts with password: ${seededPassword} (change it after signing in).`);
-    }
+    console.log(
+      IS_PROD
+        ? `Database: ${this.store.description} (new and empty; create the agency from the sign-in page)`
+        : `Database: ${this.store.description} (new, seeded with the demo agency; demo password admin123)`
+    );
   }
 
   get storeDescription() {

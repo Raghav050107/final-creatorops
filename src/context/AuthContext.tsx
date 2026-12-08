@@ -126,6 +126,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchDemoUser = async (userType: 'jordan' | 'sam') => {
+    // Compiled out of production builds, so no demo account details ship.
+    if (import.meta.env.MODE !== 'development') return;
     await login(userType === 'jordan' ? 'admin@unseenhours.com' : 'sam@unseenhours.com', 'admin123');
   };
 

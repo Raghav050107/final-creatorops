@@ -10,6 +10,7 @@ import { dealsRouter } from './routes/deals';
 import { deliverablesRouter } from './routes/deliverables';
 import { calendarRouter } from './routes/calendar';
 import { reportsRouter } from './routes/reports';
+import { youtubeRouter } from './routes/youtube';
 import { requireAuth, requireOwnerOrManager } from './auth';
 import { errorHandler, notFound, rateLimit, securityHeaders } from './security';
 import { db } from './db';
@@ -17,6 +18,22 @@ import { db } from './db';
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', TRUST_PROXY);
+
+// Behind the host's proxy, send plain-HTTP visitors to HTTPS. The proxy sets
+// X-Forwarded-Proto; health checks from inside the host don't, so they pass.
+if (IS_PROD) {
+  app.use((req, res, next) => {
+    if (req.headers['x-forwarded-proto'] === 'http') {
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+      } else {
+        res.status(403).json({ error: 'Use https://' });
+      }
+      return;
+    }
+    next();
+  });
+}
 
 app.use(securityHeaders);
 
@@ -68,6 +85,7 @@ app.use('/api/deals', dealsRouter);
 app.use('/api/deliverables', deliverablesRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/reports', reportsRouter);
+app.use('/api/youtube', youtubeRouter);
 app.use('/api', notFound);
 
 // Serve the built frontend.
@@ -87,9 +105,13 @@ db.init()
     if (IS_PROD && !process.env.DATABASE_URL) {
       console.warn('No DATABASE_URL: data is kept in a local file. On hosts with a temporary disk it is lost on every restart or deploy.');
     }
-    app.listen(PORT, () => {
+    const server = app.listen(PORT, () => {
       console.log(`CreatorOps API on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'})`);
     });
+    // A slow or stalled client can't hold a connection open indefinitely.
+    server.requestTimeout = 30_000;
+    server.headersTimeout = 20_000;
+    server.keepAliveTimeout = 65_000;
   })
   .catch(err => {
     console.error('Could not open the database:', err);

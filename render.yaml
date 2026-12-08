@@ -25,3 +25,5 @@ services:
         value: 1
       - key: DATABASE_URL
         sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false

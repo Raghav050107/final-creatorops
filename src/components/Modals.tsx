@@ -567,7 +567,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
                       : 'bg-white text-ink border-border hover:bg-slate-50'
                   }`}
                 >
-                  <img src={c.photoUrl} alt={c.name} className="w-4 h-4 rounded-full object-cover" />
+                  <img loading="lazy" decoding="async" src={c.photoUrl} alt={c.name} className="w-4 h-4 rounded-full object-cover" />
                   <span>{c.name}</span>
                 </button>
               ))}

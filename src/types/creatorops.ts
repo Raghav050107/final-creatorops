@@ -153,38 +153,6 @@ export interface Deliverable {
   createdAt: string;
 }
 
-export interface YouTubeVideoItem {
-  id: string;
-  title: string;
-  publishedAt: string;
-  thumbnail: string;
-  views: number;
-  likes: number;
-  comments: number;
-  url: string;
-}
-
-export interface YouTubeChannelAnalytics {
-  creatorId?: string;
-  channelId?: string;
-  channelTitle?: string;
-  title?: string;
-  handle?: string;
-  avatarUrl?: string;
-  subscriberCount: number;
-  totalViews: number;
-  totalVideos?: number;
-  views24h: number;
-  views7d: number;
-  views30d: number;
-  likes7d: number;
-  comments7d: number;
-  recentUploads: YouTubeVideoItem[];
-  lastUpdated?: string;
-  lastFetchedAt?: string;
-  isRealApi?: boolean;
-}
-
 export interface Report {
   id: string;
   agencyId?: string;

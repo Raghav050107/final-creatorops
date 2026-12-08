@@ -90,7 +90,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
 
             <div className="flex items-center -space-x-3">
               {attachedCreators.map(c => (
-                <img
+                <img loading="lazy" decoding="async"
                   key={c.id}
                   src={c.photoUrl}
                   alt={c.name}
@@ -157,7 +157,7 @@ export const PublicReportView: React.FC<PublicReportViewProps> = ({
                   <div className="flex items-start justify-between gap-4 flex-wrap">
                     <div className="flex items-center gap-3">
                       {creator && (
-                        <img src={creator.photoUrl} alt={creator.name} className="w-10 h-10 rounded-full object-cover border border-slate-300" />
+                        <img loading="lazy" decoding="async" src={creator.photoUrl} alt={creator.name} className="w-10 h-10 rounded-full object-cover border border-slate-300" />
                       )}
                       <div>
                         <h3 className="text-sm font-bold text-slate-900">{deliv.title}</h3>

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Paged } from './Paged';
 import type { Agency, Deal, Report } from '../types/creatorops';
 import { FileText, ExternalLink, Copy, Check, Plus } from 'lucide-react';
 import { formatINR } from '../lib/format';
@@ -39,7 +40,7 @@ export const ReportList: React.FC<ReportListProps> = ({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {agency.reports.map((report) => {
+        {<Paged items={agency.reports} wrap={(b) => <div className="col-span-full">{b}</div>}>{(visible) => visible.map((report) => {
           const deal = getDeal(report.dealId);
           const dealDeliverables = agency.deliverables.filter(d => d.dealId === report.dealId);
           const totalViews = dealDeliverables.reduce((sum, d) => sum + (d.finalMetrics.views || 0), 0);
@@ -90,13 +91,13 @@ export const ReportList: React.FC<ReportListProps> = ({
               </div>
             </div>
           );
-        })}
+        })}</Paged>}
       </div>
 
       <div className="bg-surface p-5 rounded-xl border border-border shadow-card space-y-4">
         <h3 className="text-xs font-bold text-ink">Generate Report for Completed Deals</h3>
         <div className="space-y-2">
-          {completedDeals.map((deal) => {
+          {<Paged items={completedDeals}>{(visible) => visible.map((deal) => {
             const hasReport = agency.reports.some(r => r.dealId === deal.id);
             return (
               <div key={deal.id} className="p-3 bg-bg border border-border rounded-lg flex items-center justify-between">
@@ -119,7 +120,7 @@ export const ReportList: React.FC<ReportListProps> = ({
                 )}
               </div>
             );
-          })}
+          })}</Paged>}
         </div>
       </div>
     </div>

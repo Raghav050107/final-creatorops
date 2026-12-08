@@ -68,6 +68,11 @@ export class PostgresStore implements Store {
       connectionString: cleanUrl,
       ssl: mode === 'disable' ? false : { rejectUnauthorized: mode !== 'no-verify' },
       max: 4,
+      // Fail fast instead of hanging a request when the database is slow or unreachable.
+      connectionTimeoutMillis: 10_000,
+      query_timeout: 15_000,
+      statement_timeout: 15_000,
+      idleTimeoutMillis: 30_000,
     });
     this.description = `Postgres at ${host}`;
   }

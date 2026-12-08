@@ -228,7 +228,7 @@ export const ProposalCalculator: React.FC<ProposalCalculatorProps> = ({
                       <tr key={item.id} className="group">
                         <td className="px-6 py-3">
                           <div className="flex items-center gap-3">
-                            <img src={creator?.photoUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
+                            <img loading="lazy" decoding="async" src={creator?.photoUrl} alt="" className="h-7 w-7 rounded-full object-cover" />
                             <div>
                               <p className="font-medium text-ink">{item.title}</p>
                               <p className="text-[12px] text-ink-muted">{creator?.name}</p>

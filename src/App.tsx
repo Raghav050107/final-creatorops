@@ -21,6 +21,7 @@ import { AuthModal } from './components/AuthModal';
 import { AuthPage } from './components/AuthPage';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { SyncModal } from './components/SyncModal';
+import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 
 // How often an open, visible tab re-reads the workspace, so a change made on
 // the phone shows up on the laptop without a reload.
@@ -126,14 +127,7 @@ export const App: React.FC = () => {
   );
 
   if (isLoading) {
-    return (
-      <FullScreenMessage>
-        <div className="flex items-center justify-center gap-3">
-          <div className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-200 border-t-accent" />
-          Loading workspace
-        </div>
-      </FullScreenMessage>
-    );
+    return <WorkspaceSkeleton />;
   }
 
   if (connectionError) {
@@ -150,16 +144,11 @@ export const App: React.FC = () => {
   }
 
   if (!agency) {
+    if (!loadError) return <WorkspaceSkeleton />;
     return (
       <FullScreenMessage>
-        {loadError ? (
-          <>
-            <p className="text-[15px] font-medium text-ink">{loadError}</p>
-            <button type="button" onClick={refresh} className="btn-primary mt-4 h-9">Try again</button>
-          </>
-        ) : (
-          'Loading workspace'
-        )}
+        <p className="text-[15px] font-medium text-ink">{loadError}</p>
+        <button type="button" onClick={refresh} className="btn-primary mt-4 h-9">Try again</button>
       </FullScreenMessage>
     );
   }

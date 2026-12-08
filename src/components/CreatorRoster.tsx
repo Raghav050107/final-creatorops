@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Paged } from './Paged';
 import type { Agency, Creator, Deal, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
 import { Plus, Trash2, Printer, Receipt } from 'lucide-react';
 import { formatINR, dealMonths } from '../lib/format';
@@ -116,7 +117,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
             {/* Identity and totals */}
             <div className="flex flex-wrap items-center gap-x-8 gap-y-4 px-6 pb-5 pt-6">
               <div className="flex min-w-[240px] flex-1 items-center gap-4">
-                <img src={creator.photoUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
+                <img loading="lazy" decoding="async" src={creator.photoUrl} alt="" className="h-12 w-12 rounded-full object-cover" />
                 <div className="min-w-0">
                   <h2 className="display text-[24px] leading-tight text-ink">{creator.name}</h2>
                   <p className="mt-0.5 text-[13px] text-ink-muted">
@@ -200,7 +201,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border border-t border-border">
-                    {creatorDeals.map((deal) => {
+                    {<Paged items={creatorDeals} pageSize={10} wrap={(b) => <tr><td colSpan={6} className="px-6 py-2">{b}</td></tr>}>{(visible) => visible.map((deal) => {
                       const cutPct = deal.commissionPct + (deal.unseenHoursCutPct || 0);
                       const agencyCutVal = (deal.value * cutPct) / 100;
                       const status = deal.paymentStatus || 'Invoice Pending';
@@ -226,7 +227,7 @@ export const CreatorRoster: React.FC<CreatorRosterProps> = ({
                           </td>
                         </tr>
                       );
-                    })}
+                    })}</Paged>}
                   </tbody>
                 </table>
               </div>
