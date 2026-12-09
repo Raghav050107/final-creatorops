@@ -19,6 +19,7 @@ import {
 import { CreatorInvoiceModal } from './components/CreatorInvoiceModal';
 import { AuthModal } from './components/AuthModal';
 import { AuthPage } from './components/AuthPage';
+import { readResetToken } from './lib/resetLink';
 import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { SyncModal } from './components/SyncModal';
 import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
@@ -52,6 +53,16 @@ export const App: React.FC = () => {
   const [isAddCreatorModalOpen, setIsAddCreatorModalOpen] = useState(false);
   const [isAddDealModalOpen, setIsAddDealModalOpen] = useState(false);
   const [isAddDeliverableModalOpen, setIsAddDeliverableModalOpen] = useState(false);
+  // An emailed password-reset link opens the reset screen even if this browser is signed in.
+  const [resetToken, setResetToken] = useState(readResetToken);
+  useEffect(() => {
+    const onHash = () => {
+      const t = readResetToken();
+      if (t) setResetToken(t);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [editingDealId, setEditingDealId] = useState<string | null>(null);
   const [deliverablePreset, setDeliverablePreset] = useState<{ dealId?: string; date?: string }>({});
   const openScheduleModal = (dealId?: string, date?: string) => {
@@ -145,8 +156,8 @@ export const App: React.FC = () => {
     );
   }
 
-  if (!user) {
-    return <AuthPage />;
+  if (!user || resetToken) {
+    return <AuthPage resetToken={resetToken} onResetDone={() => setResetToken('')} />;
   }
 
   if (!agency) {

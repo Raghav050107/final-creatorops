@@ -116,6 +116,13 @@ export interface AgencyBilling {
 }
 
 // One-time code to sign in on another device. Only a hash is stored.
+// A one-time password reset link. Only a SHA-256 hash of the token is kept.
+export interface PasswordReset {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+}
+
 export interface PairingCode {
   codeHash: string;
   userId: string;
@@ -221,4 +228,5 @@ export interface DatabaseSchema {
   deliverables: Deliverable[];
   reports: Report[];
   pairingCodes: PairingCode[];
+  passwordResets: PasswordReset[];
 }

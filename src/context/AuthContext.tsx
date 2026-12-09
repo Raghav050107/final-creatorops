@@ -29,6 +29,7 @@ export interface AuthContextType {
   retry: () => void;
   login: (email: string, password: string) => Promise<void>;
   loginWithCode: (code: string) => Promise<void>;
+  resetPassword: (token: string, password: string) => Promise<void>;
   register: (agencyName: string, name: string, email: string, password: string) => Promise<void>;
   updateProfile: (profileData: { name: string; email: string; currentPassword?: string }) => Promise<void>;
   changePassword: (passwords: { currentPassword: string; newPassword: string }) => Promise<void>;
@@ -107,6 +108,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     applySession(await api.redeemPairingCode(code));
   };
 
+  const resetPassword = async (resetToken: string, password: string) => {
+    applySession(await api.resetPassword(resetToken, password));
+  };
+
   const register = async (agencyName: string, name: string, email: string, password: string) => {
     applySession(await api.register(agencyName.trim(), name.trim(), email.trim().toLowerCase(), password));
   };
@@ -144,6 +149,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         retry: checkAuth,
         login,
         loginWithCode,
+        resetPassword,
         register,
         updateProfile,
         changePassword,

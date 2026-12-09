@@ -118,6 +118,21 @@ class ApiClient {
     return this.send<{ code: string; expiresAt: string }>('POST', '/auth/pairing-codes');
   }
 
+  // --- Forgot password ---
+  requestPasswordReset(email: string) {
+    return this.send<{ message: string }>('POST', '/auth/forgot-password', { email });
+  }
+
+  checkResetToken(token: string) {
+    return this.send<{ ok: true }>('POST', '/auth/reset-password/check', { token });
+  }
+
+  async resetPassword(token: string, password: string) {
+    const data = await this.send<AuthResult>('POST', '/auth/reset-password', { token, password });
+    this.setToken(data.token);
+    return data;
+  }
+
   async redeemPairingCode(code: string) {
     const data = await this.send<AuthResult>('POST', '/auth/pairing-codes/redeem', { code });
     this.setToken(data.token);

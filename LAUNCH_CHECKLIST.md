@@ -51,7 +51,11 @@ Second audit (8 December 2026):
 - Added a page description, link-preview image, `robots.txt`, `sitemap.xml`,
   `favicon.ico`, app icons and a web manifest. If the site moves to its own
   domain, update the address in `index.html`, `public/robots.txt` and
-  `public/sitemap.xml`.
+  `public/sitemap.xml`, and set `APP_URL` in Vercel.
+- Forgot password sends a one-time reset link (30 minutes, single use, only a
+  hash stored, same reply for unknown emails, signs out other sessions). It
+  needs `RESEND_API_KEY` (and `MAIL_FROM` once a domain is verified in Resend)
+  in Vercel's environment variables; until then the form says email isn't set up.
 
 First audit:
 

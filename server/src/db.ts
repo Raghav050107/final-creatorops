@@ -279,6 +279,7 @@ const SEED_DATA: DatabaseSchema = {
     }
   ],
   pairingCodes: [],
+  passwordResets: [],
   reports: [
     {
       id: 'rep_1',
@@ -397,6 +398,11 @@ class Database {
 
   // --- Multi-tenant query helpers ---
 
+  /** A reset link that hasn't expired, looked up by the hash of its token. */
+  public hasLiveReset(tokenHash: string): boolean {
+    return this.data.passwordResets.some(r => r.tokenHash === tokenHash && Date.parse(r.expiresAt) > Date.now());
+  }
+
   public findUserByEmail(email: string): User | undefined {
     return this.data.users.find(u => u.email.toLowerCase() === email.toLowerCase());
   }
@@ -439,7 +445,7 @@ class Database {
 
 // Brings older saved data up to the current shape.
 function migrate(doc: DatabaseSchema): DatabaseSchema {
-  for (const key of ['creators', 'deals', 'dealNotes', 'deliverables', 'reports', 'pairingCodes'] as const) {
+  for (const key of ['creators', 'deals', 'dealNotes', 'deliverables', 'reports', 'pairingCodes', 'passwordResets'] as const) {
     if (!Array.isArray(doc[key])) (doc as any)[key] = [];
   }
   // The invoice "To" block used to be hard-coded with Unseen Hours' address.

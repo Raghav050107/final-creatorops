@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/useAuth';
 import { Smartphone, ArrowRight } from 'lucide-react';
 import { ProductMark } from './Sidebar';
+import { api } from '../lib/api';
 
 // Demo shortcuts only in local development: in production the demo accounts
 // have a different password, and the sign-in page shouldn't list accounts.
@@ -14,15 +15,21 @@ function takePairCodeFromUrl(): string {
   return code;
 }
 
+const clearHash = () => window.history.replaceState({}, document.title, window.location.pathname);
+
 const DEMO_ACCOUNTS = [
   { key: 'jordan' as const, role: 'Agency owner', email: 'admin@unseenhours.com' },
   { key: 'sam' as const, role: 'Operations manager', email: 'sam@unseenhours.com' },
 ];
 
-export const AuthPage: React.FC = () => {
-  const { login, loginWithCode, register, switchDemoUser } = useAuth();
+type Mode = 'login' | 'register' | 'code' | 'forgot' | 'reset';
 
-  const [mode, setMode] = useState<'login' | 'register' | 'code'>('login');
+export const AuthPage: React.FC<{ resetToken?: string; onResetDone?: () => void }> = ({ resetToken = '', onResetDone }) => {
+  const { login, loginWithCode, register, resetPassword, switchDemoUser } = useAuth();
+
+  const [mode, setMode] = useState<Mode>(resetToken ? 'reset' : 'login');
+  const [sent, setSent] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [code, setCode] = useState('');
   const [agencyName, setAgencyName] = useState('');
   const [name, setName] = useState('');
@@ -30,6 +37,56 @@ export const AuthPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // An emailed reset link: say straight away if it has expired.
+  useEffect(() => {
+    if (!resetToken) return;
+    setMode('reset');
+    setError('');
+    setSent('');
+    api.checkResetToken(resetToken).catch((err) => setError(err?.message || 'This reset link has expired. Ask for a new one.'));
+  }, [resetToken]);
+
+  const go = (next: Mode) => {
+    setMode(next);
+    setError('');
+    setSent('');
+    if (mode === 'reset') {
+      clearHash();
+      onResetDone?.();
+    }
+  };
+
+  const handleForgotSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setLoading(true);
+    try {
+      setSent((await api.requestPasswordReset(email.trim().toLowerCase())).message);
+    } catch (err: any) {
+      setError(err?.message || 'The reset email could not be sent. Try again in a few minutes.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (password !== confirm) {
+      setError('The two passwords are different. Type the same password in both boxes.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await resetPassword(resetToken, password);
+      clearHash();
+      onResetDone?.();
+    } catch (err: any) {
+      setError(err?.message || 'This reset link has expired. Ask for a new one.');
+      setLoading(false);
+    }
+  };
 
   // Opening a "link this phone" link signs straight in.
   useEffect(() => {
@@ -156,34 +213,93 @@ export const AuthPage: React.FC = () => {
           </div>
 
           <h2 className="display text-[40px] leading-[1.05] tracking-tight text-ink">
-            {mode === 'login' ? 'Sign in' : mode === 'code' ? 'Sign in with a code' : 'Create an agency'}
+            {{ login: 'Sign in', code: 'Sign in with a code', register: 'Create an agency', forgot: 'Reset your password', reset: 'Choose a new password' }[mode]}
           </h2>
           <p className="mt-2 text-[14px] text-ink-muted">
-            {mode === 'code' ? (
+            {mode === 'forgot' ? (
+              <>
+                Enter the email you sign in with and we'll send you a link to choose a new password.{' '}
+                <button type="button" onClick={() => go('login')} className="font-medium text-accent underline-offset-4 hover:underline">
+                  Back to sign in
+                </button>
+              </>
+            ) : mode === 'reset' ? (
+              <>Pick a password of at least 8 characters. You'll be signed in, and signed out everywhere else.</>
+            ) : mode === 'code' ? (
               <>
                 On a device that's already signed in, open the menu and choose Link a phone.{' '}
-                <button type="button" onClick={() => { setMode('login'); setError(''); }} className="font-medium text-accent underline-offset-4 hover:underline">
+                <button type="button" onClick={() => go('login')} className="font-medium text-accent underline-offset-4 hover:underline">
                   Use email instead
                 </button>
               </>
             ) : mode === 'login' ? (
               <>
                 New here?{' '}
-                <button type="button" onClick={() => { setMode('register'); setError(''); }} className="font-medium text-accent underline-offset-4 hover:underline">
+                <button type="button" onClick={() => go('register')} className="font-medium text-accent underline-offset-4 hover:underline">
                   Create an agency
                 </button>
               </>
             ) : (
               <>
                 Already have an account?{' '}
-                <button type="button" onClick={() => { setMode('login'); setError(''); }} className="font-medium text-accent underline-offset-4 hover:underline">
+                <button type="button" onClick={() => go('login')} className="font-medium text-accent underline-offset-4 hover:underline">
                   Sign in
                 </button>
               </>
             )}
           </p>
 
-          {mode === 'code' ? (
+          {mode === 'forgot' ? (
+            sent ? (
+              <div className="mt-8 space-y-4">
+                <div role="status" className="rounded-lg border border-border bg-surface px-4 py-3.5 text-[14px] leading-relaxed text-ink">
+                  {sent} Check your spam folder if it doesn't arrive in a few minutes.
+                </div>
+                <button type="button" onClick={() => go('login')} className="btn-primary h-11 w-full text-[14.5px]">
+                  Back to sign in
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleForgotSubmit} className="mt-8 space-y-4">
+                {error && (
+                  <div role="alert" className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
+                    {error}
+                  </div>
+                )}
+                <Field label="Work email">
+                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@agency.com" className="field" />
+                </Field>
+                <button type="submit" disabled={loading} className="btn-primary h-11 w-full text-[14.5px]">
+                  {loading ? 'Sending…' : 'Send reset link'}
+                </button>
+              </form>
+            )
+          ) : mode === 'reset' ? (
+            <form onSubmit={handleResetSubmit} className="mt-8 space-y-4">
+              {error && (
+                <div role="alert" className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
+                  {error}{' '}
+                  {/expired|used/i.test(error) && (
+                    <button type="button" onClick={() => go('forgot')} className="font-medium underline underline-offset-4">
+                      Send a new link
+                    </button>
+                  )}
+                </div>
+              )}
+              <Field label="New password">
+                <input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className="field" />
+              </Field>
+              <Field label="Type it again">
+                <input type="password" required minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" className="field" />
+              </Field>
+              <button type="submit" disabled={loading} className="btn-primary h-11 w-full text-[14.5px]">
+                {loading ? 'Saving…' : 'Save password and sign in'}
+              </button>
+              <button type="button" onClick={() => go('login')} className="btn-ghost h-10 w-full">
+                Back to sign in
+              </button>
+            </form>
+          ) : mode === 'code' ? (
             <form onSubmit={handleCodeSubmit} className="mt-8 space-y-4">
               {error && (
                 <div role="alert" className="rounded-lg border border-warn-border bg-warn-bg px-3 py-2.5 text-[13px] text-warn">
@@ -252,7 +368,16 @@ export const AuthPage: React.FC = () => {
               />
             </Field>
 
-            <Field label="Password">
+            <Field
+              label="Password"
+              action={
+                mode === 'login' ? (
+                  <button type="button" onClick={() => go('forgot')} className="text-[13px] font-medium text-accent underline-offset-4 hover:underline">
+                    Forgot password?
+                  </button>
+                ) : undefined
+              }
+            >
               <input
                 type="password"
                 required
@@ -271,7 +396,7 @@ export const AuthPage: React.FC = () => {
           )}
 
           {mode === 'login' && (
-            <button type="button" onClick={() => { setMode('code'); setError(''); }} className="btn-ghost mt-2 h-10 w-full">
+            <button type="button" onClick={() => go('code')} className="btn-ghost mt-2 h-10 w-full">
               <Smartphone className="h-4 w-4" strokeWidth={1.75} />
               Sign in with a code from another device
             </button>
@@ -305,9 +430,20 @@ export const AuthPage: React.FC = () => {
   );
 };
 
-const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <label className="block">
-    <span className="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
-    {children}
-  </label>
-);
+// The action (e.g. "Forgot password?") sits outside the <label>, so clicking it
+// doesn't focus the field.
+const Field: React.FC<{ label: string; action?: React.ReactNode; children: React.ReactNode }> = ({ label, action, children }) =>
+  action ? (
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between">
+        <label htmlFor="auth-password" className="text-[13px] font-medium text-ink">{label}</label>
+        {action}
+      </div>
+      {React.isValidElement(children) ? React.cloneElement(children as React.ReactElement<{ id?: string }>, { id: 'auth-password' }) : children}
+    </div>
+  ) : (
+    <label className="block">
+      <span className="mb-1.5 block text-[13px] font-medium text-ink">{label}</span>
+      {children}
+    </label>
+  );

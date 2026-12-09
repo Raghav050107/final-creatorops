@@ -4,6 +4,8 @@ import type { Request, Response } from 'express';
 import { db } from '../db';
 import { hashPassword, verifyPassword, generateToken, requireAuth, toPublicUser, type AuthenticatedRequest } from '../auth';
 import { rateLimit } from '../security';
+import { APP_URL } from '../config';
+import { mailEnabled, resetEmail, sendMail } from '../mail';
 import { HttpError, newId, parse, v } from '../validate';
 import type { Agency, User } from '../types';
 
@@ -116,6 +118,8 @@ authRouter.put('/profile', requireAuth, sensitiveLimit, async (req: Authenticate
     if (data.users.some(x => x.id !== me.id && x.email.toLowerCase() === body.email)) {
       throw new HttpError(409, 'This email is already used by another account');
     }
+    // A reset link sent to the old address must not outlive the change.
+    if (u.email.toLowerCase() !== body.email) data.passwordResets = data.passwordResets.filter(r => r.userId !== u.id);
     u.name = body.name;
     u.email = body.email;
     u.avatarUrl = avatarFor(body.name);
@@ -136,6 +140,7 @@ authRouter.put('/password', requireAuth, sensitiveLimit, async (req: Authenticat
     const u = data.users.find(x => x.id === me.id)!;
     u.passwordHash = passwordHash;
     u.tokenVersion = (u.tokenVersion ?? 0) + 1;
+    data.passwordResets = data.passwordResets.filter(r => r.userId !== me.id);
     return u;
   });
   res.json({ message: 'Password updated. Other devices have been signed out.', token: generateToken(updated) });
@@ -181,6 +186,75 @@ authRouter.post('/pairing-codes/redeem', redeemLimit, async (req: Request, res: 
   const agency = user && db.findAgencyById(user.agencyId);
   if (!user || !agency) throw new HttpError(400, 'That code is wrong or has expired. Make a new one on the signed-in device.');
   res.json({ message: 'Signed in', token: generateToken(user), user: toPublicUser(user), agency: publicAgency(agency) });
+});
+
+// --- Forgot password ---
+//
+// The password itself can't be sent: only a bcrypt hash is stored. Instead the
+// user gets a one-time link valid for 30 minutes. The reply is the same whether
+// or not the email has an account, only a hash of the token is stored, a new
+// link replaces the old one, and using it signs out every other session.
+
+const RESET_TTL_MIN = 30;
+const forgotByIp = rateLimit({ windowMs: 15 * 60_000, max: 5, message: 'Too many reset requests. Try again in 15 minutes.' });
+const forgotByAccount = rateLimit({
+  windowMs: 60 * 60_000,
+  max: 3,
+  key: req => `reset:${typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''}`,
+  message: 'Too many reset requests for this email. Try again in an hour.',
+});
+const resetLimit = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many attempts. Try again in 15 minutes.' });
+const SENT = 'If that email has a CreatorOps account, a reset link is on its way. It works for 30 minutes.';
+
+authRouter.post('/forgot-password', forgotByIp, forgotByAccount, async (req: Request, res: Response) => {
+  const { email } = parse(req.body, { email: v.email() });
+  if (!mailEnabled()) throw new HttpError(503, "Password reset by email isn't set up yet. Ask your agency owner to help you sign in.");
+
+  const user = db.findUserByEmail(email);
+  if (user) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + RESET_TTL_MIN * 60_000).toISOString();
+    await db.mutate(data => {
+      const now = Date.now();
+      data.passwordResets = data.passwordResets.filter(r => r.userId !== user.id && Date.parse(r.expiresAt) > now);
+      data.passwordResets.push({ tokenHash: hashCode(token), userId: user.id, expiresAt });
+    });
+    const link = `${APP_URL}/#reset=${token}`;
+    try {
+      await sendMail({ to: user.email, ...resetEmail(user.name, link, RESET_TTL_MIN) });
+    } catch {
+      throw new HttpError(502, "The reset email couldn't be sent. Try again in a few minutes.");
+    }
+  }
+  res.json({ message: SENT });
+});
+
+// Lets the reset page say early that a link has expired, before the user types a password.
+authRouter.post('/reset-password/check', resetLimit, async (req: Request, res: Response) => {
+  const { token } = parse(req.body, { token: v.string({ max: 100 }) });
+  if (!db.hasLiveReset(hashCode(token))) throw new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
+  res.json({ ok: true });
+});
+
+authRouter.post('/reset-password', resetLimit, async (req: Request, res: Response) => {
+  const { token, password } = parse(req.body, { token: v.string({ max: 100 }), password: v.password() });
+  const tokenHash = hashCode(token);
+  const passwordHash = await hashPassword(password);
+  const user = await db.mutate(data => {
+    const entry = data.passwordResets.find(r => r.tokenHash === tokenHash);
+    data.passwordResets = data.passwordResets.filter(r => r !== entry && Date.parse(r.expiresAt) > Date.now());
+    if (!entry || Date.parse(entry.expiresAt) <= Date.now()) return null;
+    const u = data.users.find(x => x.id === entry.userId);
+    if (!u) return null;
+    u.passwordHash = passwordHash;
+    u.tokenVersion = (u.tokenVersion ?? 0) + 1;
+    data.passwordResets = data.passwordResets.filter(r => r.userId !== u.id);
+    data.pairingCodes = data.pairingCodes.filter(p => p.userId !== u.id);
+    return u;
+  });
+  const agency = user && db.findAgencyById(user.agencyId);
+  if (!user || !agency) throw new HttpError(400, 'This reset link has expired or was already used. Ask for a new one.');
+  res.json({ message: 'Password changed. Other devices have been signed out.', token: generateToken(user), user: toPublicUser(user), agency: publicAgency(agency) });
 });
 
 export const publicAgency = (a: Agency) => ({

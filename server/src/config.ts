@@ -36,3 +36,17 @@ export const CORS_ORIGINS: string[] = (process.env.CORS_ORIGINS ?? (IS_PROD ? ''
 // Set to 1 (or the number of proxies) when running behind a reverse proxy, so
 // rate limiting sees the client IP instead of the proxy's.
 export const TRUST_PROXY = process.env.TRUST_PROXY ? Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY : false;
+
+// The web app's public address, used in emailed links. Never taken from the
+// request's Host header, which a caller controls: a forged host would put the
+// attacker's site in someone's reset email. On Vercel the production domain
+// is provided automatically.
+export const APP_URL = (
+  process.env.APP_URL?.trim() ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '') ||
+  (IS_PROD ? '' : 'http://localhost:5173')
+).replace(/\/$/, '');
+
+// Email sending (https://resend.com). Without a key, password reset by email is off.
+export const RESEND_API_KEY = process.env.RESEND_API_KEY?.trim() || '';
+export const MAIL_FROM = process.env.MAIL_FROM?.trim() || 'CreatorOps <onboarding@resend.dev>';
