@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { STAGES, STAGE_TONE } from '../lib/stages';
 import { Paged } from './Paged';
 import type { Agency, Creator, Deal, Deliverable, DealStage, CreatorRepresentationType, DealNote } from '../types/creatorops';
-import { Plus, Trash2, Search, Receipt, MessageSquare, CalendarPlus, X } from 'lucide-react';
+import { Plus, Trash2, Search, Receipt, MessageSquare, CalendarPlus, X, Pencil } from 'lucide-react';
 import { formatINR } from '../lib/format';
 
 interface KanbanBoardProps {
@@ -21,6 +21,7 @@ interface KanbanBoardProps {
   onOpenInvoiceModal?: (creatorId: string, dealId?: string) => void;
   openAddDealModal?: () => void;
   openAddDeliverableModal?: (dealId: string) => void;
+  onEditDeal?: (dealId: string) => void;
   setIsAddDealModalOpen?: (open: boolean) => void;
   searchQuery?: string;
 }
@@ -52,6 +53,7 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
   onOpenInvoiceModal,
   openAddDealModal,
   openAddDeliverableModal,
+  onEditDeal,
   setIsAddDealModalOpen,
   searchQuery,
 }) => {
@@ -300,7 +302,19 @@ export const KanbanBoard: React.FC<KanbanBoardProps> = ({
                             {notesCount}
                           </button>
 
-                          <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                          {onEditDeal && (
+                            <button
+                              onClick={() => onEditDeal(deal.id)}
+                              className="flex h-7 items-center gap-1 rounded-md px-1.5 text-[12px] text-ink-muted hover:bg-slate-100 hover:text-ink"
+                              title="Edit deal"
+                              aria-label={`Edit ${deal.brandName} deal`}
+                            >
+                              <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              Edit
+                            </button>
+                          )}
+
+                          <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                             {attached[0] && onOpenInvoiceModal && (
                               <button
                                 onClick={() => onOpenInvoiceModal(attached[0].id, deal.id)}

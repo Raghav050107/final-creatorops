@@ -1,4 +1,5 @@
 import type { Deliverable, Creator, Deal } from '../types/creatorops';
+import { postCreatorNames } from './posts';
 
 // All-day events end on the following day: the end date is exclusive in both
 // iCalendar and Google Calendar, so start == end means a zero-length event.
@@ -50,7 +51,7 @@ export function generateICSFeedContent(
   ];
 
   deliverables.forEach(deliv => {
-    const creator = creators.find(c => c.id === deliv.creatorId);
+    const names = postCreatorNames(deliv, creators);
     const deal = deals.find(d => d.id === deliv.dealId);
     const range = dayRange(deliv.targetLiveDate || deliv.dueDate);
     if (!range) return;
@@ -61,8 +62,8 @@ export function generateICSFeedContent(
       `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').split('.')[0]}Z`,
       `DTSTART;VALUE=DATE:${range[0]}`,
       `DTEND;VALUE=DATE:${range[1]}`,
-      `SUMMARY:${esc(`[${deliv.platform}] ${deliv.title} - ${creator?.name || 'Creator'}`)}`,
-      `DESCRIPTION:${esc(`Brand: ${deal?.brandName || 'Organic'}\nCreator: ${creator?.name || 'N/A'}\nStatus: ${deliv.status}`)}`,
+      `SUMMARY:${esc(`[${deliv.platform}] ${deliv.title} - ${names || 'Creator'}`)}`,
+      `DESCRIPTION:${esc(`Brand: ${deal?.brandName || 'Organic'}\nCreators: ${names || 'N/A'}\nStatus: ${deliv.status}`)}`,
       `STATUS:${deliv.status === 'Live' ? 'CONFIRMED' : 'TENTATIVE'}`,
       'END:VEVENT'
     );

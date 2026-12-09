@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { postCreatorIds, postCreators, postCreatorNames } from '../lib/posts';
 import type { Agency, Creator, Deal, Deliverable, DeliverableStatus, CreatorRepresentationType } from '../types/creatorops';
 import { ChevronLeft, ChevronRight, Plus, Check, ExternalLink, Download, Link2 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -58,12 +59,12 @@ export const UnifiedCalendar: React.FC<UnifiedCalendarProps> = ({
   };
 
   const filteredDeliverables = deliverables.filter(item => {
-    if (selectedCreatorId !== 'all' && item.creatorId !== selectedCreatorId) return false;
+    if (selectedCreatorId !== 'all' && !postCreatorIds(item).includes(selectedCreatorId)) return false;
     if (categoryFilter !== 'all' && item.category !== categoryFilter) return false;
     
     if (representationFilter !== 'all') {
-      const creator = creators.find(c => c.id === item.creatorId);
-      if (creator?.representationType !== representationFilter) return false;
+      const onPost = postCreators(item, creators);
+      if (!onPost.some(c => c.representationType === representationFilter)) return false;
     }
     return true;
   });
@@ -273,7 +274,7 @@ export const UnifiedCalendar: React.FC<UnifiedCalendarProps> = ({
                           </a>
                         </div>
                         <p className="truncate text-[11.5px] text-ink-muted">
-                          {creator?.name}, {deliv.platform}
+                          {postCreatorNames(deliv, creators)}, {deliv.platform}
                         </p>
                         <div className="mt-0.5 flex items-center">
                           <select

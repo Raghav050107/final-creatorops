@@ -11,6 +11,7 @@ const count = v.optional(v.number({ min: 0, max: 1e13, integer: true }));
 const deliverableSpec = {
   dealId: v.optional(v.id()),
   creatorId: v.id(),
+  creatorIds: v.optional(v.array(v.id(), { max: 10 })),
   category: v.optional(v.oneOf(CATEGORIES)),
   title: v.string({ max: 200 }),
   type: v.optional(v.oneOf(DELIVERABLE_TYPES)),
@@ -25,9 +26,16 @@ const deliverableSpec = {
 };
 
 // The creator and deal must belong to the caller's agency.
-function assertRefs(data: DatabaseSchema, agencyId: string, creatorId?: string, dealId?: string) {
-  if (creatorId && !data.creators.some(c => c.id === creatorId && c.agencyId === agencyId)) throw new HttpError(400, 'Creator not found');
+function assertRefs(data: DatabaseSchema, agencyId: string, creatorIds: (string | undefined)[], dealId?: string) {
+  for (const creatorId of creatorIds) {
+    if (creatorId && !data.creators.some(c => c.id === creatorId && c.agencyId === agencyId)) throw new HttpError(400, 'Creator not found');
+  }
   if (dealId && !data.deals.some(d => d.id === dealId && d.agencyId === agencyId)) throw new HttpError(400, 'Deal not found');
+}
+
+// The post's creators, primary first, without repeats.
+function creatorList(primary: string, others?: string[]): string[] {
+  return Array.from(new Set([primary, ...(others ?? [])]));
 }
 
 deliverablesRouter.get('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -43,6 +51,7 @@ deliverablesRouter.post('/', requireAuth, requireOwnerOrManager, async (req: Aut
     agencyId,
     dealId: body.dealId,
     creatorId: body.creatorId,
+    creatorIds: creatorList(body.creatorId, body.creatorIds),
     category: body.category ?? 'sponsored',
     title: body.title,
     type: body.type ?? 'video',
@@ -55,7 +64,7 @@ deliverablesRouter.post('/', requireAuth, requireOwnerOrManager, async (req: Aut
     createdAt: new Date().toISOString(),
   };
   await db.mutate(data => {
-    assertRefs(data, agencyId, deliverable.creatorId, deliverable.dealId);
+    assertRefs(data, agencyId, deliverable.creatorIds ?? [deliverable.creatorId], deliverable.dealId);
     data.deliverables.unshift(deliverable);
   });
   res.status(201).json(deliverable);
@@ -67,7 +76,13 @@ deliverablesRouter.put('/:id', requireAuth, requireOwnerOrManager, async (req: A
   const updated = await db.mutate(data => {
     const d = data.deliverables.find(x => x.id === req.params.id && x.agencyId === agencyId);
     if (!d) throw new HttpError(404, 'Deliverable not found');
-    assertRefs(data, agencyId, body.creatorId, body.dealId);
+    assertRefs(data, agencyId, [body.creatorId, ...(body.creatorIds ?? [])], body.dealId);
+    // Keep the list and the first creator in step whichever one the request changed.
+    if (body.creatorIds !== undefined || body.creatorId !== undefined) {
+      const list = creatorList(body.creatorId ?? body.creatorIds?.[0] ?? d.creatorId, body.creatorIds ?? d.creatorIds);
+      body.creatorId = list[0];
+      body.creatorIds = list;
+    }
     for (const [k, val] of Object.entries(body)) {
       if (k === 'finalMetrics') {
         if (val) {

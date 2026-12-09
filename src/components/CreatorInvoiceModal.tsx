@@ -38,6 +38,12 @@ function numberToWordsINR(num: number): string {
   return `${rupees > 0 ? words(rupees) + ' Rupees' : ''}${paise > 0 ? `${rupees > 0 ? ' and ' : ''}${words(paise)} Paise` : ''} Only`;
 }
 
+const UNSEEN_HOURS: AgencyBilling = {
+  legalName: 'UNSEEN HOURS',
+  address: 'Shop No. 5, First Floor\nNA-248, Old No NA-52, Vishnu Garden\nNew Delhi Delhi 110018\nIndia',
+  gstin: '07AAIFU9605R1ZA',
+};
+
 const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -85,7 +91,13 @@ export const CreatorInvoiceModal: React.FC<CreatorInvoiceModalProps> = ({
     setInvoiceDate(new Date().toISOString().split('T')[0]);
     setPosts(1);
     setError('');
-    setTo({ legalName: agency.billing?.legalName || agency.name, address: agency.billing?.address || '', gstin: agency.billing?.gstin || '' });
+    // Unseen Hours' details come from their invoice template until they save their own.
+    const preset = /unseen\s*hours/i.test(agency.name) ? UNSEEN_HOURS : undefined;
+    setTo({
+      legalName: agency.billing?.legalName || preset?.legalName || agency.name,
+      address: agency.billing?.address || preset?.address || '',
+      gstin: agency.billing?.gstin || preset?.gstin || '',
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialCreatorId, initialDealId]);
 
@@ -316,89 +328,109 @@ interface SheetProps {
   total: number;
 }
 
-const cell = 'border border-black px-3 py-2';
+// Laid out to match the organisation's invoice template (invoice draft.pdf).
+const cell = 'border border-black px-2.5 py-1.5 align-top';
+const head = `${cell} text-[13px] font-bold leading-snug`;
 
 const InvoiceSheet: React.FC<SheetProps> = ({ creatorName, billing, to, invoiceNo, invoiceDate, brandName, posts, rate, amount, sgst, cgst, igst, total }) => {
-  const date = invoiceDate ? new Date(`${invoiceDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
-  const taxRows: [string, number][] = [];
-  if (cgst) taxRows.push(['CGST @ 9%', cgst]);
-  if (sgst) taxRows.push(['SGST @ 9%', sgst]);
-  if (igst) taxRows.push(['IGST @ 18%', igst]);
+  const date = invoiceDate ? new Date(`${invoiceDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+  const taxRows: [string, string, number][] = [
+    ['SGST', sgst ? '9%' : '', sgst],
+    ['CGST', cgst ? '9%' : '', cgst],
+    ['IGST', igst ? '18%' : '', igst],
+  ];
+  const line = (label: string, value?: string) => (
+    <p>
+      <span className="font-bold">{label}</span> {value}
+    </p>
+  );
 
   return (
-    <div className="mx-auto max-w-[760px] space-y-6 bg-white p-10 font-sans text-[13px] leading-relaxed text-black">
-      <h1 className="text-center text-[22px] font-bold tracking-wide">{taxRows.length ? 'Tax Invoice' : 'Invoice'}</h1>
-
-      <div className="grid grid-cols-2 gap-8">
-        <div>
-          <p className="font-bold">{billing.legalName || creatorName}</p>
-          {billing.address && <p className="whitespace-pre-line">{billing.address}</p>}
-          {billing.pan && <p>PAN: {billing.pan.toUpperCase()}</p>}
-          {billing.gstin && <p>GSTIN: {billing.gstin.toUpperCase()}</p>}
-        </div>
-        <div className="text-right">
-          <p><span className="font-bold">Invoice no.:</span> {invoiceNo}</p>
-          <p><span className="font-bold">Date:</span> {date}</p>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[760px] bg-white px-14 py-12 text-[11px] print:p-0 leading-[1.35] text-black" style={{ fontFamily: '"Times New Roman", Times, serif' }}>
+      <h1 className="mb-1 text-center text-[16px] font-bold underline underline-offset-2">Invoice</h1>
 
       <div>
-        <p className="font-bold">Bill to</p>
-        <p className="font-bold">{to.legalName}</p>
+        {line('NAME:', billing.legalName || creatorName)}
+        <div className="flex gap-1">
+          <span className="font-bold">Address:</span>
+          <span className="whitespace-pre-line">{billing.address}</span>
+        </div>
+        {line('Invoice Number:', invoiceNo)}
+        {line('Invoice Date:', date)}
+        <p className="mt-0.5">To :</p>
+        <p className="uppercase">{to.legalName}</p>
         {to.address && <p className="whitespace-pre-line">{to.address}</p>}
-        {to.gstin && <p>GSTIN: {to.gstin.toUpperCase()}</p>}
+        {to.gstin && <p>GSTIN- {to.gstin.toUpperCase()}</p>}
       </div>
 
-      <table className="w-full border-collapse text-[12.5px]">
+      <p className="mt-6 text-center text-[11px] font-bold leading-tight">
+        INVOICE
+        <br />
+        FOR SERVICES PROVIDED
+      </p>
+
+      <table className="w-full border-collapse">
+        <colgroup>
+          <col className="w-[7%]" />
+          <col className="w-[52%]" />
+          <col className="w-[14.5%]" />
+          <col className="w-[11%]" />
+          <col className="w-[15.5%]" />
+        </colgroup>
         <thead>
-          <tr className="font-bold">
-            <th className={`${cell} w-12 text-center`}>S. no.</th>
-            <th className={`${cell} text-left`}>Description</th>
-            <th className={`${cell} w-20 text-center`}>Posts</th>
-            <th className={`${cell} w-32 text-right`}>Rate (₹)</th>
-            <th className={`${cell} w-32 text-right`}>Amount (₹)</th>
+          <tr className="text-left">
+            <th className={head}>S.<br />No.</th>
+            <th className={`${head} text-center`}>Service Description</th>
+            <th className={head}>Units/<br />Posts<br />(Nos.)</th>
+            <th className={head}>Rate<br />(Rs.)</th>
+            <th className={head}>Amount<br />(Rs.)</th>
           </tr>
         </thead>
-        <tbody>
-          <tr className="align-top">
-            <td className={`${cell} text-center`}>1</td>
+        <tbody className="text-[12px]">
+          <tr className="h-[200px]">
+            <td className={cell}>1</td>
             <td className={cell}>
-              <p className="font-bold">Influencer marketing services for the {brandName} campaign</p>
-              <p>Content creation and promotion by {creatorName}</p>
+              Influencer marketing services for the {brandName} campaign: content creation and promotion by {creatorName}.
             </td>
-            <td className={`${cell} text-center`}>{posts}</td>
-            <td className={`${cell} text-right tabular-nums`}>{money(rate)}</td>
-            <td className={`${cell} text-right tabular-nums`}>{money(amount)}</td>
+            <td className={`${cell} align-middle`}>{posts}</td>
+            <td className={`${cell} align-middle tabular-nums`}>{money(rate)}</td>
+            <td className={`${cell} align-middle tabular-nums`}>{money(amount)}</td>
           </tr>
-          {taxRows.map(([label, value]) => (
-            <tr key={label}>
-              <td className={cell} colSpan={4}><span className="block text-right">{label}</span></td>
-              <td className={`${cell} text-right tabular-nums`}>{money(value)}</td>
+          {taxRows.map(([label, pct, value]) => (
+            <tr key={label} className="h-9">
+              <td className={cell} />
+              <td className={cell} />
+              <td className={`${cell} align-middle`}>{label}</td>
+              <td className={`${cell} align-middle`}>{pct}</td>
+              <td className={`${cell} align-middle tabular-nums`}>{value ? money(value) : '0'}</td>
             </tr>
           ))}
-          <tr className="font-bold">
-            <td className={cell} colSpan={3}>
-              <span className="block text-[11px] font-normal">Amount in words</span>
-              {numberToWordsINR(total)}
+          <tr className="h-[72px]">
+            <td className={cell} />
+            <td className={cell}>
+              <p className="text-[13px] font-bold">Amount (in words)</p>
+              <p className="mt-1">{numberToWordsINR(total)}</p>
             </td>
-            <td className={`${cell} text-right`}>Total</td>
-            <td className={`${cell} text-right tabular-nums`}>₹ {money(total)}</td>
+            <td className={`${cell} text-[13px] font-bold`}>Total</td>
+            <td className={cell}>Rs</td>
+            <td className={`${cell} font-bold tabular-nums`}>{money(total)}</td>
           </tr>
         </tbody>
       </table>
 
-      <div className="grid grid-cols-2 gap-8 pt-2">
-        <div>
-          <p className="font-bold">Bank details</p>
-          <p>Account holder: {billing.accountHolder || creatorName}</p>
-          {billing.bankName && <p>Bank: {billing.bankName}{billing.bankBranch ? `, ${billing.bankBranch}` : ''}</p>}
-          <p>Account no.: {billing.accountNo || '—'}</p>
-          <p>IFSC: {billing.ifsc?.toUpperCase() || '—'}</p>
-        </div>
-        <div className="flex flex-col items-end justify-end">
-          <div className="h-14" />
-          <p className="border-t border-black pt-1">Signature</p>
-        </div>
+      <div className="mt-12">
+        <p className="font-bold underline underline-offset-2">Service Provider Details:</p>
+        <p>PAN: {billing.pan?.toUpperCase()}</p>
+        {billing.gstin && <p>GSTIN: {billing.gstin.toUpperCase()}</p>}
+
+        <p className="mt-3 font-bold underline underline-offset-2">Banking Details</p>
+        <p>Account Holder Name: {billing.accountHolder || creatorName}</p>
+        <p>Bank Name : {billing.bankName}</p>
+        <p>Bank Branch : {billing.bankBranch}</p>
+        <p>Account No.: {billing.accountNo}</p>
+        <p>IFSC Code: {billing.ifsc?.toUpperCase()}</p>
+        <p className="mt-1">Signature:</p>
+        <div className="h-12" />
       </div>
     </div>
   );

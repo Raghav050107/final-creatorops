@@ -1,6 +1,7 @@
 import React from 'react';
+import { postCreators, joinNames } from '../lib/posts';
 import { agencyCutOf } from '../lib/money';
-import type { Agency, Deliverable, Deal, Creator, DeliverableStatus } from '../types/creatorops';
+import type { Agency, Deliverable, Deal, DeliverableStatus } from '../types/creatorops';
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatINR } from '../lib/format';
@@ -58,7 +59,6 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
     .filter((d) => d.status !== 'Live' && liveDate(d) >= todayStr)
     .sort((a, b) => liveDate(a).localeCompare(liveDate(b)));
 
-  const getCreator = (id?: string): Creator | undefined => agency.creators.find((c) => c.id === id);
   const getDeal = (id?: string): Deal | undefined => agency.deals.find((d) => d.id === id);
 
   const handleQuickYouTubeSync = async (deliv: Deliverable) => {
@@ -81,7 +81,7 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
   const allValue = stageTotals.reduce((s, x) => s + x.value, 0);
 
   const renderRow = (deliv: Deliverable, isLate: boolean) => {
-    const creator = getCreator(deliv.creatorId);
+    const people = postCreators(deliv, agency.creators);
     const deal = getDeal(deliv.dealId);
     const date = dayParts(liveDate(deliv));
     const lateBy = isLate ? daysBetween(liveDate(deliv), todayStr) : 0;
@@ -93,12 +93,16 @@ export const DashboardWidgets: React.FC<DashboardWidgetsProps> = ({
           <div className="mt-1 text-[11.5px] text-ink-muted">{date.month}</div>
         </div>
 
-        <img loading="lazy" decoding="async" src={creator?.photoUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+        <div className="flex shrink-0 -space-x-2">
+          {people.slice(0, 3).map((c) => (
+            <img key={c.id} loading="lazy" decoding="async" src={c.photoUrl} alt="" className="h-8 w-8 rounded-full object-cover ring-2 ring-white" />
+          ))}
+        </div>
 
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-medium text-ink">{deliv.title}</p>
           <p className="truncate text-[12.5px] text-ink-muted">
-            {creator?.name || 'Unassigned'} for {deal?.brandName || 'organic'}, {deliv.platform}
+            {joinNames(people.map((c) => c.name)) || 'Unassigned'} for {deal?.brandName || 'organic'}, {deliv.platform}
             {isLate && <span className="text-warn">, {lateBy} day{lateBy === 1 ? '' : 's'} late</span>}
           </p>
         </div>

@@ -173,7 +173,10 @@ export interface Deliverable {
   id: string;
   agencyId: string;
   dealId?: string;
+  /** First creator on the post; kept for older data and single-creator views. */
   creatorId: string;
+  /** Every creator on the post (collaborations). creatorIds[0] === creatorId. */
+  creatorIds?: string[];
   category: ContentCategory;
   title: string;
   type: DeliverableType;

@@ -141,7 +141,10 @@ export type FinalMetrics = DeliverableMetrics;
 export interface Deliverable {
   id: string;
   dealId?: string;
+  /** First creator on the post; kept for older data. */
   creatorId: string;
+  /** Every creator on the post (collaborations), first creator first. */
+  creatorIds?: string[];
   category: ContentCategory;
   title: string;
   type: DeliverableType;

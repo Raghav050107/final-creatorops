@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { Creator, Deal, DealStage, Deliverable, DeliverableStatus, DeliverableType, PlatformType, ContentCategory, PaymentStatusType, CreatorRepresentationType } from '../types/creatorops';
 import { X, Mail, Shield, Tag, Camera, Video, Check } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
+import { postCreatorNames } from '../lib/posts';
 
 const PRESET_COLORS = [
   '#1E4A3B', // bottle green
@@ -436,13 +437,18 @@ interface AddDealModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSaveDeal: (deal: Omit<Deal, 'id' | 'createdAt' | 'activityLog'>) => void;
+  /** When set, the form edits this deal instead of creating one. */
+  editingDeal?: Deal | null;
+  onUpdateDeal?: (dealId: string, updates: Partial<Deal>) => void;
 }
 
 export const AddDealModal: React.FC<AddDealModalProps> = ({
   creators,
   isOpen,
   onClose,
-  onSaveDeal
+  onSaveDeal,
+  editingDeal,
+  onUpdateDeal
 }) => {
   const [brandName, setBrandName] = useState('');
   const [brandContact, setBrandContact] = useState('');
@@ -455,6 +461,24 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
   const [targetLiveDate, setTargetLiveDate] = useState('');
   const [invoiceSentDate, setInvoiceSentDate] = useState('');
   const [paymentDueDate, setPaymentDueDate] = useState('');
+  const isEditing = !!editingDeal;
+
+  // Fill the form from the deal being edited, or clear it for a new deal, each time it opens.
+  useEffect(() => {
+    if (!isOpen) return;
+    const d = editingDeal;
+    setBrandName(d?.brandName ?? '');
+    setBrandContact(d?.brandContact ?? '');
+    setValue(d ? String(d.value) : '');
+    setCommissionPct(d?.commissionPct ?? 15);
+    setUnseenHoursCutPct(d?.commissionPct ?? 15);
+    setStage(d?.stage ?? 'Inbound');
+    setPaymentStatus(d?.paymentStatus ?? 'Invoice Pending');
+    setSelectedCreatorIds(d?.creatorIds ?? []);
+    setTargetLiveDate(d?.targetLiveDate ?? '');
+    setInvoiceSentDate(d?.invoiceSentDate ?? '');
+    setPaymentDueDate(d?.paymentDueDate ?? '');
+  }, [isOpen, editingDeal]);
 
   if (!isOpen) return null;
 
@@ -468,29 +492,37 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!brandName.trim() || selectedCreatorIds.length === 0) return;
+    if (!brandName.trim()) return;
 
-    onSaveDeal({
-      agencyId: 'agency_unseen_hours_1',
+    const fields = {
       brandName: brandName.trim(),
       brandContact: brandContact.trim(),
       value: parseFloat(value) || 0,
-      currency: 'INR',
       commissionPct,
-      unseenHoursCutPct,
+      unseenHoursCutPct: commissionPct,
       stage,
       paymentStatus,
       creatorIds: selectedCreatorIds,
-      targetLiveDate: targetLiveDate || undefined,
-      invoiceSentDate: invoiceSentDate || undefined,
-      paymentDueDate: paymentDueDate || undefined
-    });
+    };
 
-    setBrandName('');
-    setBrandContact('');
-    setValue('');
-    setSelectedCreatorIds([]);
-    setTargetLiveDate('');
+    if (editingDeal && onUpdateDeal) {
+      // null clears a date the user emptied; the server removes it.
+      onUpdateDeal(editingDeal.id, {
+        ...fields,
+        targetLiveDate: (targetLiveDate || null) as unknown as string,
+        invoiceSentDate: (invoiceSentDate || null) as unknown as string,
+        paymentDueDate: (paymentDueDate || null) as unknown as string,
+      });
+    } else {
+      onSaveDeal({
+        agencyId: '',
+        currency: 'INR',
+        ...fields,
+        targetLiveDate: targetLiveDate || undefined,
+        invoiceSentDate: invoiceSentDate || undefined,
+        paymentDueDate: paymentDueDate || undefined,
+      });
+    }
     onClose();
   };
 
@@ -498,7 +530,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
     <div className="fixed inset-0 modal-overlay z-50 flex items-center justify-center p-4">
       <div className="bg-surface rounded-2xl border border-border shadow-modal max-w-md w-full overflow-hidden">
         <div className="px-6 pb-4 pt-5 border-b border-border flex items-center justify-between">
-          <h3 className="display text-[22px] leading-tight text-ink">New deal</h3>
+          <h3 className="display text-[22px] leading-tight text-ink">{isEditing ? `Edit ${editingDeal?.brandName}` : 'New deal'}</h3>
           <button onClick={onClose} className="icon-btn" data-close aria-label="Close">
             <X className="w-5 h-5" />
           </button>
@@ -559,7 +591,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
           <div>
             <label className="mb-1.5 block text-[13px] font-medium text-ink">Creators on this deal</label>
             {creators.length === 0 && (
-              <p className="text-[13px] text-ink-muted">No creators on the roster yet. You can add the deal now and attach creators later from the Roster.</p>
+              <p className="text-[13px] text-ink-muted">No creators on the roster yet. You can add the deal now and attach creators later with Edit.</p>
             )}
             <div className="flex flex-wrap gap-2">
               {creators.map(c => (
@@ -651,7 +683,7 @@ export const AddDealModal: React.FC<AddDealModalProps> = ({
               type="submit"
               className="btn-primary h-9"
             >
-              Add deal
+              {isEditing ? 'Save changes' : 'Add deal'}
             </button>
           </div>
         </form>
@@ -681,7 +713,7 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
   onSaveDeliverable
 }) => {
   const [dealId, setDealId] = useState(presetDealId || (deals[0]?.id || ''));
-  const [creatorId, setCreatorId] = useState(creators[0]?.id || '');
+  const [creatorIds, setCreatorIds] = useState<string[]>(creators[0] ? [creators[0].id] : []);
   const [category, setCategory] = useState<ContentCategory>('sponsored');
   const [title, setTitle] = useState('');
   const [type, setType] = useState<DeliverableType>('video');
@@ -696,8 +728,9 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
     if (!isOpen) return;
     if (presetDealId) {
       setDealId(presetDealId);
-      const firstCreator = deals.find((d) => d.id === presetDealId)?.creatorIds[0];
-      if (firstCreator) setCreatorId(firstCreator);
+      // Start with every creator on the deal; untick any who aren't in this post.
+      const onDeal = deals.find((d) => d.id === presetDealId)?.creatorIds ?? [];
+      if (onDeal.length) setCreatorIds(onDeal);
     }
     if (presetTargetLiveDate) setTargetLiveDate(presetTargetLiveDate);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -707,11 +740,12 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !creatorId) return;
+    if (!title.trim() || creatorIds.length === 0) return;
 
     onSaveDeliverable({
       dealId: dealId || undefined,
-      creatorId,
+      creatorId: creatorIds[0],
+      creatorIds,
       category,
       title: title.trim(),
       type,
@@ -778,12 +812,16 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div>
             <div>
               <label htmlFor="f-deal" className="mb-1.5 block text-[13px] font-medium text-ink">Deal</label>
               <select id="f-deal"
                 value={dealId}
-                onChange={(e) => setDealId(e.target.value)}
+                onChange={(e) => {
+                  setDealId(e.target.value);
+                  const onDeal = deals.find((d) => d.id === e.target.value)?.creatorIds ?? [];
+                  if (onDeal.length) setCreatorIds(onDeal);
+                }}
                 className="field"
               >
                 <option value="">(None / General Roster)</option>
@@ -793,20 +831,40 @@ export const AddDeliverableModal: React.FC<AddDeliverableModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label htmlFor="f-creator" className="mb-1.5 block text-[13px] font-medium text-ink">Creator</label>
-              <select id="f-creator"
-                required
-                value={creatorId}
-                onChange={(e) => setCreatorId(e.target.value)}
-                className="field"
-              >
-                {creators.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
           </div>
+
+          <fieldset>
+            <legend className="mb-1.5 block text-[13px] font-medium text-ink">
+              Creators <span className="font-normal text-ink-muted">· pick more than one for a collaboration</span>
+            </legend>
+            {creators.length === 0 ? (
+              <p className="text-[13px] text-ink-muted">Add a creator to the roster first.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {creators.map((c) => {
+                  const on = creatorIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setCreatorIds(on ? creatorIds.filter((x) => x !== c.id) : [...creatorIds, c.id])}
+                      className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] transition-colors ${
+                        on ? 'border-accent bg-accent text-white' : 'border-border bg-white text-ink hover:bg-slate-50'
+                      }`}
+                    >
+                      <img loading="lazy" decoding="async" src={c.photoUrl} alt="" className="h-4 w-4 rounded-full object-cover" />
+                      {c.name}
+                      {on && <Check className="h-3.5 w-3.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {creators.length > 0 && creatorIds.length === 0 && (
+              <p className="mt-1.5 text-[12.5px] text-warn">Pick at least one creator.</p>
+            )}
+          </fieldset>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -932,9 +990,8 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
   if (!isOpen) return null;
 
   const lines = overdueDeliverables.map((deliv) => {
-    const creator = creators.find((c) => c.id === deliv.creatorId);
     const deal = deals.find((d) => d.id === deliv.dealId);
-    return `- ${deliv.title}: ${creator?.name || 'Unassigned'} for ${deal?.brandName || 'organic'}, live date ${deliv.targetLiveDate || deliv.dueDate}`;
+    return `- ${deliv.title}: ${postCreatorNames(deliv, creators) || 'Unassigned'} for ${deal?.brandName || 'organic'}, live date ${deliv.targetLiveDate || deliv.dueDate}`;
   });
   const subject = `${overdueDeliverables.length} overdue deliverable${overdueDeliverables.length === 1 ? '' : 's'}${agency?.name ? ` at ${agency.name}` : ''}`;
   const body = overdueDeliverables.length
@@ -989,14 +1046,13 @@ export const EmailDigestModal: React.FC<EmailDigestModalProps> = ({
             ) : (
               <div className="mt-1 max-h-48 divide-y divide-border/60 overflow-y-auto pr-1">
                 {overdueDeliverables.map((deliv) => {
-                  const creator = creators.find((c) => c.id === deliv.creatorId);
                   const deal = deals.find((d) => d.id === deliv.dealId);
                   return (
                     <div key={deliv.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
                       <div className="min-w-0">
                         <p className="truncate font-medium text-ink">{deliv.title}</p>
                         <p className="truncate text-[12px] text-ink-muted">
-                          {creator?.name} for {deal?.brandName || 'organic'}
+                          {postCreatorNames(deliv, creators)} for {deal?.brandName || 'organic'}
                         </p>
                       </div>
                       <span className="shrink-0 text-[12px] text-warn">Live date {deliv.targetLiveDate || deliv.dueDate}</span>

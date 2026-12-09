@@ -44,9 +44,12 @@ calendarRouter.get('/feed.ics', feedLimit, async (req: Request, res: Response) =
   const events = db.getAgencyDeliverables(agency.id).flatMap(deliv => {
     const day = icsDate(deliv.targetLiveDate || deliv.dueDate);
     if (!day) return [];
-    const creator = creators.find(c => c.id === deliv.creatorId);
+    const names = (deliv.creatorIds?.length ? deliv.creatorIds : [deliv.creatorId])
+      .map(id => creators.find(c => c.id === id)?.name)
+      .filter(Boolean)
+      .join(' & ');
     const deal = deals.find(d => d.id === deliv.dealId);
-    const summary = `${creator?.name ?? 'Creator'} - ${deliv.platform} ${deliv.type} (${deliv.status})`;
+    const summary = `${names || 'Creator'} - ${deliv.platform} ${deliv.type} (${deliv.status})`;
     const description = `Deliverable: ${deliv.title}\nBrand: ${deal?.brandName ?? 'Direct'}\nStatus: ${deliv.status}\nCategory: ${deliv.category}`;
     return [
       [

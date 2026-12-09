@@ -85,11 +85,21 @@ creatorsRouter.put('/:id', requireAuth, requireOwnerOrManager, async (req: Authe
 
 creatorsRouter.delete('/:id', requireAuth, requireOwnerOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const agencyId = req.user!.agencyId;
-  const id = req.params.id;
+  const id = req.params.id as string;
   await db.mutate(data => {
     if (!data.creators.some(c => c.id === id && c.agencyId === agencyId)) throw new HttpError(404, 'Creator not found');
     data.creators = data.creators.filter(c => !(c.id === id && c.agencyId === agencyId));
-    data.deliverables = data.deliverables.filter(d => !(d.creatorId === id && d.agencyId === agencyId));
+    // A post shared with other creators stays, without this one; a post that was only theirs goes.
+    data.deliverables = data.deliverables.filter(d => {
+      if (d.agencyId !== agencyId) return true;
+      const ids = d.creatorIds?.length ? d.creatorIds : [d.creatorId];
+      if (!ids.includes(id)) return true;
+      const rest = ids.filter(cid => cid !== id);
+      if (rest.length === 0) return false;
+      d.creatorIds = rest;
+      d.creatorId = rest[0];
+      return true;
+    });
     for (const deal of data.deals) {
       if (deal.agencyId === agencyId) deal.creatorIds = deal.creatorIds.filter(cid => cid !== id);
     }

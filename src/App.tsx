@@ -52,6 +52,7 @@ export const App: React.FC = () => {
   const [isAddCreatorModalOpen, setIsAddCreatorModalOpen] = useState(false);
   const [isAddDealModalOpen, setIsAddDealModalOpen] = useState(false);
   const [isAddDeliverableModalOpen, setIsAddDeliverableModalOpen] = useState(false);
+  const [editingDealId, setEditingDealId] = useState<string | null>(null);
   const [deliverablePreset, setDeliverablePreset] = useState<{ dealId?: string; date?: string }>({});
   const openScheduleModal = (dealId?: string, date?: string) => {
     setDeliverablePreset({ dealId, date });
@@ -211,6 +212,14 @@ export const App: React.FC = () => {
     await save(null, () => api.createDeal(data), (created, a) => ({ ...a, deals: [created, ...a.deals] }));
   };
 
+  const handleUpdateDeal = async (dealId: string, updates: Partial<Deal>) => {
+    await save(
+      a => ({ ...a, deals: a.deals.map(d => (d.id === dealId ? ({ ...d, ...updates } as Deal) : d)) }),
+      () => api.updateDeal(dealId, updates),
+      (saved, a) => ({ ...a, deals: a.deals.map(d => (d.id === saved.id ? saved : d)) })
+    );
+  };
+
   const handleUpdateDealStage = async (dealId: string, stage: DealStage) => {
     await save(
       a => ({
@@ -355,7 +364,18 @@ export const App: React.FC = () => {
               onDeleteDealNote={handleDeleteDealNote}
               onAddActivityLog={handleAddActivityLog}
               onDeleteDeal={handleDeleteDeal}
-              openAddDealModal={() => setIsAddDealModalOpen(true)}
+              openAddDealModal={() => {
+                setEditingDealId(null);
+                setIsAddDealModalOpen(true);
+              }}
+              onEditDeal={
+                canEdit
+                  ? (dealId: string) => {
+                      setEditingDealId(dealId);
+                      setIsAddDealModalOpen(true);
+                    }
+                  : undefined
+              }
               openAddDeliverableModal={(dealId: string) => openScheduleModal(dealId)}
               onOpenInvoiceModal={(creatorId: string, dealId?: string) => {
                 setSelectedInvoiceCreatorId(creatorId);
@@ -429,8 +449,13 @@ export const App: React.FC = () => {
       <AddDealModal
         creators={agency.creators}
         isOpen={isAddDealModalOpen}
-        onClose={() => setIsAddDealModalOpen(false)}
+        onClose={() => {
+          setIsAddDealModalOpen(false);
+          setEditingDealId(null);
+        }}
         onSaveDeal={handleSaveDeal}
+        editingDeal={editingDealId ? agency.deals.find(d => d.id === editingDealId) ?? null : null}
+        onUpdateDeal={handleUpdateDeal}
       />
 
       <AddDeliverableModal
