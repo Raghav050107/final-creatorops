@@ -1,14 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import type { Manager } from '../types/creatorops';
-import { Mail, LogOut, Settings, Menu, Smartphone, Check } from 'lucide-react';
+import { Mail, LogOut, Settings, Menu, Smartphone } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
 
 interface HeaderProps {
   title: string;
   subtitle?: string;
-  managers: Manager[];
-  activeManager: Manager;
-  setActiveManager: (manager: Manager) => void;
   openEmailDigestModal: () => void;
   openAuthModal?: () => void;
   openAccountSettingsModal?: () => void;
@@ -22,9 +18,6 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   title,
   subtitle,
-  managers,
-  activeManager,
-  setActiveManager,
   openEmailDigestModal,
   openAccountSettingsModal,
   openMobileSidebar,
@@ -50,10 +43,10 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
-  const displayName = user?.name || activeManager?.name || 'Agency owner';
-  const rawRole = user?.role || activeManager?.role || '';
+  const displayName = user?.name || 'Agency owner';
+  const rawRole = user?.role || '';
   const displayRole = rawRole ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1) : '';
-  const avatar = user?.avatarUrl || activeManager?.avatarUrl;
+  const avatar = user?.avatarUrl;
 
   return (
     <header className="z-30 shrink-0 bg-bg/85 px-4 backdrop-blur-md sm:px-10">
@@ -149,29 +142,6 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     Link a phone
                   </MenuItem>
-                )}
-
-                {managers && managers.length > 1 && (
-                  <>
-                    <div className="my-1 h-px bg-border" />
-                    <p className="px-3 pb-1 pt-2 text-[12px] text-ink-muted">Working as</p>
-                    {managers.map((m) => (
-                      <button
-                        key={m.id}
-                        role="menuitemradio"
-                        aria-checked={activeManager?.id === m.id}
-                        onClick={() => {
-                          setActiveManager(m);
-                          setIsMenuOpen(false);
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-md px-3 py-1.5 text-left text-[13px] text-ink hover:bg-slate-50"
-                      >
-                        <img loading="lazy" decoding="async" src={m.avatarUrl} alt="" className="h-5 w-5 rounded-full object-cover" />
-                        <span className="flex-1 truncate">{m.name}</span>
-                        {activeManager?.id === m.id && <Check className="h-4 w-4 text-accent" />}
-                      </button>
-                    ))}
-                  </>
                 )}
 
                 <div className="my-1 h-px bg-border" />

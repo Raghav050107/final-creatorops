@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import type { Agency, Creator, Deal, Deliverable, DealStage, DeliverableStatus, Manager } from './types/creatorops';
+import type { Agency, Creator, Deal, Deliverable, DealStage, DeliverableStatus } from './types/creatorops';
 import { api, ApiError } from './lib/api';
 import { useAuth } from './context/useAuth';
 import { Sidebar } from './components/Sidebar';
@@ -44,7 +44,6 @@ export const App: React.FC = () => {
   const pendingWrites = useRef(0);
 
   const [activeTab, setActiveTab] = useState<any>('deals');
-  const [activeManager, setActiveManager] = useState<Manager | null>(null);
 
   // Mobile Drawer State
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -88,13 +87,12 @@ export const App: React.FC = () => {
       // Don't overwrite the screen while a save is still in flight.
       if (pendingWrites.current === 0) setAgency(data);
       setLoadError(null);
-      setActiveManager(prev => data.managers.find(m => m.id === prev?.id) ?? data.managers.find(m => m.id === user?.id) ?? data.managers[0] ?? null);
       return true;
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) setLoadError((err as Error).message);
       return false;
     }
-  }, [user?.id]);
+  }, []);
 
   useEffect(() => {
     if (!user) {
@@ -171,14 +169,6 @@ export const App: React.FC = () => {
   }
 
   const canEdit = user.role !== 'viewer';
-  const managerForHeader: Manager = activeManager ?? agency.managers[0] ?? {
-    id: user.id,
-    agencyId: agency.id,
-    name: user.name,
-    email: user.email,
-    avatarUrl: user.avatarUrl || '',
-    role: user.role,
-  };
 
   const overdueDeliverables = agency.deliverables.filter(d => {
     if (d.status === 'Live') return false;
@@ -343,9 +333,6 @@ export const App: React.FC = () => {
         <Header
           title={page.title}
           subtitle={page.subtitle}
-          managers={agency.managers}
-          activeManager={managerForHeader}
-          setActiveManager={setActiveManager}
           openAuthModal={() => setIsAuthModalOpen(true)}
           openAccountSettingsModal={() => setIsAccountSettingsModalOpen(true)}
           openMobileSidebar={() => setIsMobileSidebarOpen(!isMobileSidebarOpen)}
